@@ -69,10 +69,9 @@ pub struct Chip8 {
     stack: [u16; STACK_SIZE],
     delay_timer: u8,
     sound_timer: u8,
-    keys: [bool; KeyCount::USIZE],
     framebuffer: [bool; Display::WIDTH_USIZE * Display::HEIGHT_USIZE],
+    keys: [bool; KeyCount::USIZE],
     quirks: Quirks,
-    // Used to check if pressed key is released
     pressed_key: Option<usize>,
 }
 
@@ -92,8 +91,8 @@ impl Chip8 {
             stack: [0; STACK_SIZE],
             delay_timer: 0,
             sound_timer: 0,
-            keys: [false; KeyCount::USIZE],
             framebuffer: [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE],
+            keys: [false; KeyCount::USIZE],
             quirks: Quirks::default(),
             pressed_key: None,
         }
@@ -108,8 +107,8 @@ impl Chip8 {
         self.stack = [0; STACK_SIZE];
         self.delay_timer = 0;
         self.sound_timer = 0;
-        self.keys = [false; KeyCount::USIZE];
         self.framebuffer = [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE];
+        self.keys = [false; KeyCount::USIZE];
         self.pressed_key = None;
 
         self.memory[..FONT_SET_SIZE].copy_from_slice(&FONT_SET[..]);

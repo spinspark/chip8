@@ -81,12 +81,12 @@ struct Program {
 struct App {
     emulator: Chip8,
     clock_speed: u32,
-    is_loaded: bool,
-    is_paused: bool,
-    error: Option<String>,
     staged_quirks: Quirks,
     program: Option<Program>,
+    is_loaded: bool,
+    is_paused: bool,
     screen: Handle,
+    error: Option<String>,
 }
 
 impl Default for App {
@@ -102,12 +102,12 @@ impl App {
         Self {
             emulator,
             clock_speed: CPU_HZ,
-            is_loaded: false,
-            is_paused: false,
-            error: None,
             staged_quirks: Quirks::default(),
             program: None,
+            is_loaded: false,
+            is_paused: false,
             screen,
+            error: None,
         }
     }
 
@@ -138,10 +138,10 @@ impl App {
                     return Task::none();
                 }
 
-                self.error = None;
                 self.program = Some(program);
                 self.is_loaded = true;
                 self.is_paused = false;
+                self.error = None;
                 Task::none()
             }
             Message::ProgramLoaded(Err(kind)) => {
