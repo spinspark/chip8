@@ -86,6 +86,7 @@ struct App {
     error: Option<String>,
     staged_quirks: Quirks,
     program: Option<Program>,
+    screen: Handle,
 }
 
 impl Default for App {
@@ -97,6 +98,7 @@ impl Default for App {
 impl App {
     fn new() -> Self {
         let emulator = Chip8::new();
+        let screen = framebuffer_to_handle(emulator.framebuffer());
         Self {
             emulator,
             clock_speed: CPU_HZ,
@@ -105,6 +107,7 @@ impl App {
             error: None,
             staged_quirks: Quirks::default(),
             program: None,
+            screen,
         }
     }
 
@@ -128,6 +131,7 @@ impl App {
             }
             Message::ProgramLoaded(Ok(program)) => {
                 self.emulator.reset();
+                self.update_screen();
                 if let Err(err) = self.emulator.load_program(&program.data) {
                     self.error = Some(err.to_string());
                     self.is_loaded = false;
@@ -157,6 +161,7 @@ impl App {
                 self.is_loaded = false;
                 self.is_paused = false;
                 self.emulator.reset();
+                self.update_screen();
                 Task::none()
             }
             Message::FrameTick => {
@@ -170,6 +175,7 @@ impl App {
                         }
                     }
                     self.emulator.tick_timers();
+                    self.update_screen();
                 }
                 Task::none()
             }
@@ -214,6 +220,7 @@ impl App {
                         self.error = Some(err.to_string());
                         self.is_loaded = false;
                     }
+                    self.update_screen();
                 }
             }
         }
@@ -232,6 +239,10 @@ impl App {
                 }
             }
         }
+    }
+
+    fn update_screen(&mut self) {
+        self.screen = framebuffer_to_handle(self.emulator.framebuffer());
     }
 
     fn view(&self) -> Element<'_, Message> {
@@ -307,15 +318,10 @@ impl App {
         .draw_path(DrawPath::Backdrop)
         .width(Length::Fill);
 
-        let pixels = convert_to_rgba(self.emulator.framebuffer());
-        let screen = image(Handle::from_rgba(
-            Display::WIDTH_U32,
-            Display::HEIGHT_U32,
-            pixels,
-        ))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .filter_method(FilterMethod::Nearest);
+        let screen = image(self.screen.clone())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .filter_method(FilterMethod::Nearest);
 
         container(col![menu_bar, horizontal().height(5), screen])
             .style(|_| container::Style::from(Color::BLACK))
@@ -362,11 +368,17 @@ async fn load_program(path: impl AsRef<Path>) -> Result<Program, io::ErrorKind> 
     Ok(Program { name, data })
 }
 
-fn convert_to_rgba(data: &[bool]) -> Vec<u8> {
-    data.iter()
+fn framebuffer_to_rgba(framebuffer: &[bool]) -> Vec<u8> {
+    framebuffer
+        .iter()
         .map(|&pixel| if pixel { Color::WHITE } else { Color::BLACK })
         .flat_map(Color::into_rgba8)
         .collect()
+}
+
+fn framebuffer_to_handle(framebuffer: &[bool]) -> Handle {
+    let pixels = framebuffer_to_rgba(framebuffer);
+    Handle::from_rgba(Display::WIDTH_U32, Display::HEIGHT_U32, pixels)
 }
 
 fn get_key_idx(key: &Key) -> Option<usize> {
