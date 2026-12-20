@@ -172,11 +172,21 @@ impl Chip8 {
     }
 
     const fn fetch(&mut self) -> u16 {
-        let high_byte = self.memory[self.pc as usize] as u16;
-        let low_byte = self.memory[(self.pc + 1) as usize] as u16;
+        let high_byte = self.read_mem(self.pc) as u16;
+        let low_byte = self.read_mem(self.pc + 1) as u16;
         let opcode = (high_byte << 8) | low_byte;
-        self.pc += 2;
+        self.pc = (self.pc + 2) & 0x0FFF;
         opcode
+    }
+
+    #[inline]
+    pub(crate) const fn read_mem(&self, addr: u16) -> u8 {
+        self.memory[(addr & 0x0FFF) as usize]
+    }
+
+    #[inline]
+    pub(crate) const fn write_mem(&mut self, addr: u16, val: u8) {
+        self.memory[(addr & 0x0FFF) as usize] = val;
     }
 
     fn execute(&mut self, opcode: u16) -> Result<(), ExecuteError> {

@@ -237,7 +237,7 @@ impl Chip8 {
         let mut flipped = false;
 
         for row in 0..height {
-            let sprite_byte = self.memory[(self.index + row as u16) as usize];
+            let sprite_byte = self.read_mem(self.index.wrapping_add(row as u16));
 
             if self.quirks.clip && (y_pos + row) >= Display::HEIGHT_U8 {
                 break;
@@ -265,7 +265,7 @@ impl Chip8 {
     pub(crate) const fn op_ex9e(&mut self, opcode: u16) {
         let vx = ((opcode & 0x0F00) >> 8) as usize;
 
-        let key = self.registers[vx] as usize;
+        let key = (self.registers[vx] & 0x0F) as usize;
 
         if self.keys[key] {
             self.pc += 2;
@@ -276,7 +276,7 @@ impl Chip8 {
     pub(crate) const fn op_exa1(&mut self, opcode: u16) {
         let vx = ((opcode & 0x0F00) >> 8) as usize;
 
-        let key = self.registers[vx] as usize;
+        let key = (self.registers[vx] & 0x0F) as usize;
 
         if !self.keys[key] {
             self.pc += 2;
@@ -354,15 +354,15 @@ impl Chip8 {
         let mut value = self.registers[vx];
 
         // Ones-place
-        self.memory[(self.index + 2) as usize] = value % 10;
+        self.write_mem(self.index.wrapping_add(2), value % 10);
         value /= 10;
 
         // Tens-place
-        self.memory[(self.index + 1) as usize] = value % 10;
+        self.write_mem(self.index.wrapping_add(1), value % 10);
         value /= 10;
 
         // Hundreds-place
-        self.memory[self.index as usize] = value % 10;
+        self.write_mem(self.index, value % 10);
     }
 
     // Fx55: LD [I], Vx
@@ -370,11 +370,11 @@ impl Chip8 {
         let vx = (opcode & 0x0F00) >> 8;
 
         for i in 0..=vx {
-            self.memory[(self.index + i) as usize] = self.registers[i as usize];
+            self.write_mem(self.index.wrapping_add(i), self.registers[i as usize]);
         }
 
         if self.quirks.memory {
-            self.index = self.index + vx + 1;
+            self.index = self.index.wrapping_add(vx + 1);
         }
     }
 
@@ -383,11 +383,11 @@ impl Chip8 {
         let vx = (opcode & 0x0F00) >> 8;
 
         for i in 0..=vx {
-            self.registers[i as usize] = self.memory[(self.index + i) as usize];
+            self.registers[i as usize] = self.read_mem(self.index.wrapping_add(i));
         }
 
         if self.quirks.memory {
-            self.index = self.index + vx + 1;
+            self.index = self.index.wrapping_add(vx + 1);
         }
     }
 }
