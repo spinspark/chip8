@@ -206,46 +206,48 @@ impl Chip8 {
     }
 
     fn execute(&mut self, opcode: u16) -> Result<(), ExecuteError> {
-        match (
-            (opcode & 0xF000) >> 12,
-            (opcode & 0x0F00) >> 8,
-            (opcode & 0x00F0) >> 4,
-            opcode & 0x000F,
-        ) {
+        let op = (opcode & 0xF000) >> 12;
+        let x = (opcode & 0x0F00) >> 8;
+        let vx = x as usize;
+        let vy = ((opcode & 0x00F0) >> 4) as usize;
+        let n = (opcode & 0x000F) as u8;
+        let kk = (opcode & 0x00FF) as u8;
+        let nnn = opcode & 0x0FFF;
+        match (op, vx, vy, n) {
             (0x0, 0x0, 0xE, 0x0) => self.op_00e0(),
             (0x0, 0x0, 0xE, 0xE) => self.op_00ee()?,
-            (0x1, _, _, _) => self.op_1nnn(opcode),
-            (0x2, _, _, _) => self.op_2nnn(opcode)?,
-            (0x3, _, _, _) => self.op_3xkk(opcode),
-            (0x4, _, _, _) => self.op_4xkk(opcode),
-            (0x5, _, _, _) => self.op_5xy0(opcode),
-            (0x6, _, _, _) => self.op_6xkk(opcode),
-            (0x7, _, _, _) => self.op_7xkk(opcode),
-            (0x8, _, _, 0x0) => self.op_8xy0(opcode),
-            (0x8, _, _, 0x1) => self.op_8xy1(opcode),
-            (0x8, _, _, 0x2) => self.op_8xy2(opcode),
-            (0x8, _, _, 0x3) => self.op_8xy3(opcode),
-            (0x8, _, _, 0x4) => self.op_8xy4(opcode),
-            (0x8, _, _, 0x5) => self.op_8xy5(opcode),
-            (0x8, _, _, 0x6) => self.op_8xy6(opcode),
-            (0x8, _, _, 0x7) => self.op_8xy7(opcode),
-            (0x8, _, _, 0xE) => self.op_8xye(opcode),
-            (0x9, _, _, 0x0) => self.op_9xy0(opcode),
-            (0xA, _, _, _) => self.op_annn(opcode),
-            (0xB, _, _, _) => self.op_bnnn(opcode),
-            (0xC, _, _, _) => self.op_cxkk(opcode),
-            (0xD, _, _, _) => self.op_dxyn(opcode),
-            (0xE, _, 0x9, 0xE) => self.op_ex9e(opcode),
-            (0xE, _, 0xA, 0x1) => self.op_exa1(opcode),
-            (0xF, _, 0x0, 0x7) => self.op_fx07(opcode),
-            (0xF, _, 0x0, 0xA) => self.op_fx0a(opcode),
-            (0xF, _, 0x1, 0x5) => self.op_fx15(opcode),
-            (0xF, _, 0x1, 0x8) => self.op_fx18(opcode),
-            (0xF, _, 0x1, 0xE) => self.op_fx1e(opcode),
-            (0xF, _, 0x2, 0x9) => self.op_fx29(opcode),
-            (0xF, _, 0x3, 0x3) => self.op_fx33(opcode),
-            (0xF, _, 0x5, 0x5) => self.op_fx55(opcode),
-            (0xF, _, 0x6, 0x5) => self.op_fx65(opcode),
+            (0x1, _, _, _) => self.op_1nnn(nnn),
+            (0x2, _, _, _) => self.op_2nnn(nnn)?,
+            (0x3, _, _, _) => self.op_3xkk(vx, kk),
+            (0x4, _, _, _) => self.op_4xkk(vx, kk),
+            (0x5, _, _, _) => self.op_5xy0(vx, vy),
+            (0x6, _, _, _) => self.op_6xkk(vx, kk),
+            (0x7, _, _, _) => self.op_7xkk(vx, kk),
+            (0x8, _, _, 0x0) => self.op_8xy0(vx, vy),
+            (0x8, _, _, 0x1) => self.op_8xy1(vx, vy),
+            (0x8, _, _, 0x2) => self.op_8xy2(vx, vy),
+            (0x8, _, _, 0x3) => self.op_8xy3(vx, vy),
+            (0x8, _, _, 0x4) => self.op_8xy4(vx, vy),
+            (0x8, _, _, 0x5) => self.op_8xy5(vx, vy),
+            (0x8, _, _, 0x6) => self.op_8xy6(vx, vy),
+            (0x8, _, _, 0x7) => self.op_8xy7(vx, vy),
+            (0x8, _, _, 0xE) => self.op_8xye(vx, vy),
+            (0x9, _, _, 0x0) => self.op_9xy0(vx, vy),
+            (0xA, _, _, _) => self.op_annn(nnn),
+            (0xB, _, _, _) => self.op_bnnn(vx, nnn),
+            (0xC, _, _, _) => self.op_cxkk(vx, kk),
+            (0xD, _, _, _) => self.op_dxyn(vx, vy, n),
+            (0xE, _, 0x9, 0xE) => self.op_ex9e(vx),
+            (0xE, _, 0xA, 0x1) => self.op_exa1(vx),
+            (0xF, _, 0x0, 0x7) => self.op_fx07(vx),
+            (0xF, _, 0x0, 0xA) => self.op_fx0a(vx),
+            (0xF, _, 0x1, 0x5) => self.op_fx15(vx),
+            (0xF, _, 0x1, 0x8) => self.op_fx18(vx),
+            (0xF, _, 0x1, 0xE) => self.op_fx1e(vx),
+            (0xF, _, 0x2, 0x9) => self.op_fx29(vx),
+            (0xF, _, 0x3, 0x3) => self.op_fx33(vx),
+            (0xF, _, 0x5, 0x5) => self.op_fx55(x),
+            (0xF, _, 0x6, 0x5) => self.op_fx65(x),
             _ => return Err(ExecuteError::UndefinedInstruction(opcode)),
         }
         Ok(())
@@ -324,7 +326,7 @@ pub enum ExecuteError {
 impl std::fmt::Display for ExecuteError {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
-            Self::UndefinedInstruction(opcode) => write!(f, "Undefined instruction {opcode:#04x}"),
+            Self::UndefinedInstruction(opcode) => write!(f, "Undefined instruction {opcode:#06x}"),
             Self::StackOverflow => write!(f, "Stack overflow"),
             Self::StackUnderflow => write!(f, "Stack underflow"),
         }

@@ -24,6 +24,7 @@ type MenuBar<'a, Message> = iced_aw::menu::MenuBar<'a, Message, iced::Theme, ice
 const VIDEO_SCALE: f32 = 10.0;
 
 const TIMER_HZ: u32 = 60;
+const CPU_HZ: u32 = 500;
 
 fn main() -> iced::Result {
     iced::application(App::default, App::update, App::view)
@@ -98,7 +99,7 @@ impl App {
         let emulator = Chip8::new();
         Self {
             emulator,
-            clock_speed: 500,
+            clock_speed: CPU_HZ,
             is_loaded: false,
             is_paused: false,
             error: None,

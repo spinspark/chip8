@@ -18,17 +18,15 @@ impl Chip8 {
     }
 
     // 1nnn: JP addr
-    pub(crate) const fn op_1nnn(&mut self, opcode: u16) {
-        let addr = opcode & 0x0FFF;
+    pub(crate) const fn op_1nnn(&mut self, addr: u16) {
         self.pc = addr;
     }
 
     // 2nnn: CALL addr
-    pub(crate) const fn op_2nnn(&mut self, opcode: u16) -> Result<(), ExecuteError> {
+    pub(crate) const fn op_2nnn(&mut self, addr: u16) -> Result<(), ExecuteError> {
         if self.sp as usize >= STACK_SIZE {
             return Err(ExecuteError::StackOverflow);
         }
-        let addr = opcode & 0x0FFF;
         self.stack[self.sp as usize] = self.pc;
         self.sp += 1;
         self.pc = addr;
@@ -36,64 +34,43 @@ impl Chip8 {
     }
 
     // 3xkk: SE Vx, byte
-    pub(crate) const fn op_3xkk(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let byte = (opcode & 0x00FF) as u8;
-
+    pub(crate) const fn op_3xkk(&mut self, vx: usize, byte: u8) {
         if self.registers[vx] == byte {
             self.pc += 2;
         }
     }
 
     // 4xkk: SNE Vx, byte
-    pub(crate) const fn op_4xkk(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let byte = (opcode & 0x00FF) as u8;
-
+    pub(crate) const fn op_4xkk(&mut self, vx: usize, byte: u8) {
         if self.registers[vx] != byte {
             self.pc += 2;
         }
     }
 
     // 5xy0: SE Vx, Vy
-    pub(crate) const fn op_5xy0(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_5xy0(&mut self, vx: usize, vy: usize) {
         if self.registers[vx] == self.registers[vy] {
             self.pc += 2;
         }
     }
 
     // 6xkk: LD Vx, byte
-    pub(crate) const fn op_6xkk(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let byte = (opcode & 0x00FF) as u8;
-
+    pub(crate) const fn op_6xkk(&mut self, vx: usize, byte: u8) {
         self.registers[vx] = byte;
     }
 
     // 7xkk: ADD Vx, byte
-    pub(crate) const fn op_7xkk(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let byte = (opcode & 0x00FF) as u8;
-
+    pub(crate) const fn op_7xkk(&mut self, vx: usize, byte: u8) {
         self.registers[vx] = self.registers[vx].wrapping_add(byte);
     }
 
     // 8xy0: LD Vx, Vy
-    pub(crate) const fn op_8xy0(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xy0(&mut self, vx: usize, vy: usize) {
         self.registers[vx] = self.registers[vy];
     }
 
     // 8xy1: OR Vx, Vy
-    pub(crate) const fn op_8xy1(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xy1(&mut self, vx: usize, vy: usize) {
         self.registers[vx] |= self.registers[vy];
 
         if self.quirks.vf_reset {
@@ -102,10 +79,7 @@ impl Chip8 {
     }
 
     // 8xy2: AND Vx, Vy
-    pub(crate) const fn op_8xy2(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xy2(&mut self, vx: usize, vy: usize) {
         self.registers[vx] &= self.registers[vy];
 
         if self.quirks.vf_reset {
@@ -114,10 +88,7 @@ impl Chip8 {
     }
 
     // 8xy3: XOR Vx, Vy
-    pub(crate) const fn op_8xy3(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xy3(&mut self, vx: usize, vy: usize) {
         self.registers[vx] ^= self.registers[vy];
 
         if self.quirks.vf_reset {
@@ -126,10 +97,7 @@ impl Chip8 {
     }
 
     // 8xy4: ADD Vx, Vy
-    pub(crate) const fn op_8xy4(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xy4(&mut self, vx: usize, vy: usize) {
         let (new_vx, overflowed) = self.registers[vx].overflowing_add(self.registers[vy]);
 
         self.registers[vx] = new_vx;
@@ -137,10 +105,7 @@ impl Chip8 {
     }
 
     // 8xy5: SUB Vx, Vy
-    pub(crate) const fn op_8xy5(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xy5(&mut self, vx: usize, vy: usize) {
         let (new_vx, overflowed) = self.registers[vx].overflowing_sub(self.registers[vy]);
 
         self.registers[vx] = new_vx;
@@ -148,10 +113,7 @@ impl Chip8 {
     }
 
     // 8xy6: SHR Vx
-    pub(crate) const fn op_8xy6(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xy6(&mut self, vx: usize, vy: usize) {
         if !self.quirks.shift {
             self.registers[vx] = self.registers[vy];
         }
@@ -163,10 +125,7 @@ impl Chip8 {
     }
 
     // 8xy7: SUBN Vx, Vy
-    pub(crate) const fn op_8xy7(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xy7(&mut self, vx: usize, vy: usize) {
         let (new_vx, overflowed) = self.registers[vy].overflowing_sub(self.registers[vx]);
 
         self.registers[vx] = new_vx;
@@ -174,10 +133,7 @@ impl Chip8 {
     }
 
     // 8xyE: SHL Vx {, Vy}
-    pub(crate) const fn op_8xye(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_8xye(&mut self, vx: usize, vy: usize) {
         if !self.quirks.shift {
             self.registers[vx] = self.registers[vy];
         }
@@ -189,26 +145,20 @@ impl Chip8 {
     }
 
     // 9xy0: SNE Vx, Vy
-    pub(crate) const fn op_9xy0(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-
+    pub(crate) const fn op_9xy0(&mut self, vx: usize, vy: usize) {
         if self.registers[vx] != self.registers[vy] {
             self.pc += 2;
         }
     }
 
     // Annn: LD I, addr
-    pub(crate) const fn op_annn(&mut self, opcode: u16) {
-        let addr = opcode & 0x0FFF;
+    pub(crate) const fn op_annn(&mut self, addr: u16) {
         self.index = addr;
     }
 
     // Bnnn: JP V0, addr
-    pub(crate) const fn op_bnnn(&mut self, opcode: u16) {
-        let addr = opcode & 0x0FFF;
+    pub(crate) const fn op_bnnn(&mut self, vx: usize, addr: u16) {
         if self.quirks.jump {
-            let vx = ((opcode & 0x0F00) >> 8) as usize;
             self.pc = addr + self.registers[vx] as u16;
         } else {
             self.pc = self.registers[0] as u16 + addr;
@@ -216,21 +166,14 @@ impl Chip8 {
     }
 
     // Cxkk: RND Vx, byte
-    pub(crate) fn op_cxkk(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let byte = (opcode & 0x00FF) as u8;
-
+    pub(crate) fn op_cxkk(&mut self, vx: usize, byte: u8) {
         let rand_byte: u8 = rand::rng().random();
 
         self.registers[vx] = rand_byte & byte;
     }
 
     // Dxyn: DRW Vx, Vy, nibble
-    pub(crate) fn op_dxyn(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-        let vy = ((opcode & 0x00F0) >> 4) as usize;
-        let height = (opcode & 0x000F) as u8;
-
+    pub(crate) fn op_dxyn(&mut self, vx: usize, vy: usize, height: u8) {
         let x_pos = self.registers[vx] % Display::WIDTH_U8;
         let y_pos = self.registers[vy] % Display::HEIGHT_U8;
 
@@ -262,9 +205,7 @@ impl Chip8 {
     }
 
     // Ex9E: SKP vx
-    pub(crate) const fn op_ex9e(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-
+    pub(crate) const fn op_ex9e(&mut self, vx: usize) {
         let key = (self.registers[vx] & 0x0F) as usize;
 
         if self.keys[key] {
@@ -273,9 +214,7 @@ impl Chip8 {
     }
 
     // ExA1: SKNP Vx
-    pub(crate) const fn op_exa1(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-
+    pub(crate) const fn op_exa1(&mut self, vx: usize) {
         let key = (self.registers[vx] & 0x0F) as usize;
 
         if !self.keys[key] {
@@ -284,16 +223,12 @@ impl Chip8 {
     }
 
     // Fx07: LD Vx, DT
-    pub(crate) const fn op_fx07(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-
+    pub(crate) const fn op_fx07(&mut self, vx: usize) {
         self.registers[vx] = self.delay_timer;
     }
 
     // Fx0A: LD Vx, K
-    pub(crate) fn op_fx0a(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-
+    pub(crate) fn op_fx0a(&mut self, vx: usize) {
         let mut done = false;
 
         if !self.quirks.release || self.pressed_key.is_none() {
@@ -320,37 +255,29 @@ impl Chip8 {
     }
 
     // Fx15: LD DT, Vx
-    pub(crate) const fn op_fx15(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-
+    pub(crate) const fn op_fx15(&mut self, vx: usize) {
         self.delay_timer = self.registers[vx];
     }
 
     // Fx18: LD ST, Vx
-    pub(crate) const fn op_fx18(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-
+    pub(crate) const fn op_fx18(&mut self, vx: usize) {
         self.sound_timer = self.registers[vx];
     }
 
     // Fx1E: ADD I, Vx
-    pub(crate) const fn op_fx1e(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
-
+    pub(crate) const fn op_fx1e(&mut self, vx: usize) {
         self.index = self.index.wrapping_add(self.registers[vx] as u16);
     }
 
     // Fx29: LD F, Vx
-    pub(crate) const fn op_fx29(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
+    pub(crate) const fn op_fx29(&mut self, vx: usize) {
         let digit = self.registers[vx] as u16;
 
         self.index = digit * 5;
     }
 
     // Fx33: LD B, Vx
-    pub(crate) const fn op_fx33(&mut self, opcode: u16) {
-        let vx = ((opcode & 0x0F00) >> 8) as usize;
+    pub(crate) const fn op_fx33(&mut self, vx: usize) {
         let mut value = self.registers[vx];
 
         // Ones-place
@@ -366,9 +293,7 @@ impl Chip8 {
     }
 
     // Fx55: LD [I], Vx
-    pub(crate) fn op_fx55(&mut self, opcode: u16) {
-        let vx = (opcode & 0x0F00) >> 8;
-
+    pub(crate) fn op_fx55(&mut self, vx: u16) {
         for i in 0..=vx {
             self.write_mem(self.index.wrapping_add(i), self.registers[i as usize]);
         }
@@ -379,9 +304,7 @@ impl Chip8 {
     }
 
     // Fx65: LD Vx, [I]
-    pub(crate) fn op_fx65(&mut self, opcode: u16) {
-        let vx = (opcode & 0x0F00) >> 8;
-
+    pub(crate) fn op_fx65(&mut self, vx: u16) {
         for i in 0..=vx {
             self.registers[i as usize] = self.read_mem(self.index.wrapping_add(i));
         }
