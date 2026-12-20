@@ -7,9 +7,8 @@ use iced::alignment::Vertical;
 use iced::keyboard;
 use iced::keyboard::Key;
 use iced::widget::image::{FilterMethod, Handle};
-use iced::widget::space::horizontal;
 use iced::widget::{
-    Button, Checkbox, button, checkbox, column as col, container, image, row, text,
+    Button, Checkbox, button, checkbox, column as col, container, image, row, stack, text,
 };
 use iced::window;
 use iced::{Color, Element, Length, Size, Subscription, Task};
@@ -322,15 +321,37 @@ impl App {
                 ]),
             ),
         ])
+        .close_on_item_click(true)
+        .close_on_background_click(true)
         .draw_path(DrawPath::Backdrop)
-        .width(Length::Fill);
+        .width(Length::Fill)
+        .style(|_, _| iced_aw::menu::Style {
+            bar_background: Color::TRANSPARENT.into(),
+            menu_background: Color::from_rgb(0.14, 0.14, 0.15).into(),
+            menu_border: iced::Border {
+                color: Color::from_rgb(0.25, 0.25, 0.27),
+                width: 1.0,
+                radius: 6.0.into(),
+            },
+            path: Color::from_rgba(1.0, 1.0, 1.0, 0.10).into(),
+            path_border: iced::Border {
+                radius: 4.0.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+
+        let top_bar = container(menu_bar)
+            .width(Length::Fill)
+            .padding([2, 4])
+            .style(|_| container::Style::from(Color::from_rgb(0.11, 0.11, 0.12)));
 
         let screen = image(self.screen.clone())
             .width(Length::Fill)
             .height(Length::Fill)
             .filter_method(FilterMethod::Nearest);
 
-        let mut content = col![menu_bar, horizontal().height(5), screen];
+        let mut display_layers = stack![screen];
 
         if let Some(err) = &self.error {
             let banner = container(
@@ -360,12 +381,17 @@ impl App {
             )
             .padding([6, 10])
             .width(Length::Fill)
-            .style(|_| container::Style::from(Color::from_rgb(0.65, 0.12, 0.12)));
+            .style(|_| container::Style::from(Color::from_rgba(0.65, 0.12, 0.12, 0.92)));
 
-            content = content.push(banner);
+            let overlay = container(banner)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_y(Vertical::Bottom);
+
+            display_layers = display_layers.push(overlay);
         }
 
-        container(content)
+        container(col![top_bar, display_layers])
             .style(|_| container::Style::from(Color::BLACK))
             .into()
     }
@@ -446,7 +472,7 @@ fn get_key_idx(key: &Key) -> Option<usize> {
 }
 
 fn menu(items: Vec<Item<'_, Message>>) -> Menu<'_, Message> {
-    Menu::new(items).max_width(120.0).offset(5.0).spacing(5.0)
+    Menu::new(items).max_width(150.0).offset(4.0).spacing(4.0)
 }
 
 fn menu_header(label: &str) -> Button<'_, Message> {
@@ -458,13 +484,48 @@ fn menu_item(label: &str) -> Button<'_, Message> {
 }
 
 fn menu_button(label: &str) -> Button<'_, Message> {
-    button(text(label).align_y(Vertical::Center))
+    button(text(label).size(13).align_y(Vertical::Center))
         .padding([4, 8])
-        .style(|_, _| button::Style::default())
+        .style(|_, status| {
+            let (background, text_color) = match status {
+                button::Status::Hovered => (
+                    Some(Color::from_rgba(1.0, 1.0, 1.0, 0.12).into()),
+                    Color::WHITE,
+                ),
+                button::Status::Pressed => (
+                    Some(Color::from_rgba(1.0, 1.0, 1.0, 0.20).into()),
+                    Color::WHITE,
+                ),
+                button::Status::Disabled => (None, Color::from_rgba(1.0, 1.0, 1.0, 0.35)),
+                button::Status::Active => (None, Color::from_rgb(0.9, 0.9, 0.9)),
+            };
+
+            button::Style {
+                background,
+                text_color,
+                border: iced::Border {
+                    radius: 4.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        })
 }
 
 fn menu_checkbox(label: &str, is_checked: bool) -> Checkbox<'_, Message> {
-    checkbox(is_checked).label(label).width(Length::Fill)
+    checkbox(is_checked)
+        .label(label)
+        .size(14)
+        .text_size(13)
+        .width(Length::Fill)
+        .style(|theme, status| {
+            let mut style = checkbox::primary(theme, status);
+            style.text_color = match status {
+                checkbox::Status::Disabled { .. } => Some(Color::from_rgba(1.0, 1.0, 1.0, 0.35)),
+                _ => Some(Color::from_rgb(0.9, 0.9, 0.9)),
+            };
+            style
+        })
 }
 
 fn cycles_per_second(hertz: u32) -> Subscription<Instant> {
