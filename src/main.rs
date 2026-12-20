@@ -317,11 +317,9 @@ impl App {
                 modifiers: keyboard::Modifiers::NONE,
                 ..
             } => Some(Message::Key(KeyMessage::Pressed(key))),
-            keyboard::Event::KeyReleased {
-                key,
-                modifiers: keyboard::Modifiers::NONE,
-                ..
-            } => Some(Message::Key(KeyMessage::Released(key))),
+            keyboard::Event::KeyReleased { key, .. } => {
+                Some(Message::Key(KeyMessage::Released(key)))
+            }
             _ => None,
         })];
 
