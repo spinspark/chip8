@@ -8,7 +8,9 @@ use iced::keyboard;
 use iced::keyboard::Key;
 use iced::widget::image::{FilterMethod, Handle};
 use iced::widget::space::horizontal;
-use iced::widget::{Button, Checkbox, button, checkbox, column as col, container, image, text};
+use iced::widget::{
+    Button, Checkbox, button, checkbox, column as col, container, image, row, text,
+};
 use iced::window;
 use iced::{Color, Element, Length, Size, Subscription, Task};
 use iced_aw::menu::DrawPath;
@@ -70,6 +72,7 @@ enum Message {
     FrameTick,
     Exit,
     Quirks(QuirksMessage),
+    DismissError,
 }
 
 #[derive(Debug, Clone)]
@@ -182,6 +185,10 @@ impl App {
             Message::Exit => window::latest().and_then(window::close),
             Message::Quirks(message) => {
                 self.update_quirks(message);
+                Task::none()
+            }
+            Message::DismissError => {
+                self.error = None;
                 Task::none()
             }
         }
@@ -323,7 +330,42 @@ impl App {
             .height(Length::Fill)
             .filter_method(FilterMethod::Nearest);
 
-        container(col![menu_bar, horizontal().height(5), screen])
+        let mut content = col![menu_bar, horizontal().height(5), screen];
+
+        if let Some(err) = &self.error {
+            let banner = container(
+                row![
+                    text(err).size(13).color(Color::WHITE).width(Length::Fill),
+                    button(text("×").size(14).color(Color::WHITE))
+                        .padding([2, 6])
+                        .style(|_, status| {
+                            let background = match status {
+                                button::Status::Hovered => {
+                                    Some(Color::from_rgba(1.0, 1.0, 1.0, 0.15).into())
+                                }
+                                button::Status::Pressed => {
+                                    Some(Color::from_rgba(1.0, 1.0, 1.0, 0.25).into())
+                                }
+                                _ => None,
+                            };
+                            button::Style {
+                                background,
+                                ..button::Style::default()
+                            }
+                        })
+                        .on_press(Message::DismissError),
+                ]
+                .spacing(8)
+                .align_y(Vertical::Center),
+            )
+            .padding([6, 10])
+            .width(Length::Fill)
+            .style(|_| container::Style::from(Color::from_rgb(0.65, 0.12, 0.12)));
+
+            content = content.push(banner);
+        }
+
+        container(content)
             .style(|_| container::Style::from(Color::BLACK))
             .into()
     }
