@@ -66,8 +66,7 @@ enum Message {
     Key(KeyMessage),
     TogglePause(bool),
     Stop,
-    EmulateTick,
-    TimerTick,
+    FrameTick,
     Exit,
     Quirks(QuirksMessage),
 }
@@ -154,16 +153,16 @@ impl App {
                 self.emulator.reset();
                 Task::none()
             }
-            Message::EmulateTick => {
-                if self.is_loaded {
-                    self.emulator
-                        .emulate()
-                        .expect("Failed while emulating Chip8 instruction");
+            Message::FrameTick => {
+                if self.is_loaded && !self.is_paused {
+                    let cycles_per_frame = (self.clock_speed / TIMER_HZ).max(1);
+                    for _ in 0..cycles_per_frame {
+                        self.emulator
+                            .emulate()
+                            .expect("Failed while emulating Chip8 instruction");
+                    }
+                    self.emulator.tick_timers();
                 }
-                Task::none()
-            }
-            Message::TimerTick => {
-                self.emulator.tick_timers();
                 Task::none()
             }
             Message::Exit => window::latest().and_then(window::close),
@@ -327,11 +326,8 @@ impl App {
         })];
 
         if self.is_loaded && !self.is_paused {
-            let emulate = cycles_per_second(self.clock_speed).map(|_| Message::EmulateTick);
-            let timer = cycles_per_second(TIMER_HZ).map(|_| Message::TimerTick);
-
-            subscriptions.push(emulate);
-            subscriptions.push(timer);
+            let frame = cycles_per_second(TIMER_HZ).map(|_| Message::FrameTick);
+            subscriptions.push(frame);
         }
 
         Subscription::batch(subscriptions)
