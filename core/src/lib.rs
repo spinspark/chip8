@@ -115,8 +115,22 @@ impl Chip8 {
         self.memory[..FONT_SET_SIZE].copy_from_slice(&FONT_SET[..]);
     }
 
-    pub fn load_program(&mut self, data: &[u8]) {
+    /// Loads a program into the emulator's memory
+    ///
+    /// # Errors
+    ///
+    /// This function will return a [`LoadError`] if the program is too large to fit in memory.
+    pub fn load_program(&mut self, data: &[u8]) -> Result<(), LoadError> {
+        let max = MEMORY_SIZE - StartAddr::USIZE;
+        if data.len() > max {
+            return Err(LoadError::ProgramTooLarge {
+                size: data.len(),
+                max,
+            });
+        }
+
         self.memory[StartAddr::USIZE..(StartAddr::USIZE + data.len())].copy_from_slice(data);
+        Ok(())
     }
 
     #[must_use]
@@ -282,7 +296,25 @@ impl Default for Quirks {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoadError {
+    ProgramTooLarge { size: usize, max: usize },
+}
+
+impl std::fmt::Display for LoadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Self::ProgramTooLarge { size, max } => write!(
+                f,
+                "Program size ({size} bytes) exceeds maximum ({max} bytes)"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for LoadError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExecuteError {
     UndefinedInstruction(u16),
     StackOverflow,

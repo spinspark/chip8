@@ -82,7 +82,7 @@ struct App {
     clock_speed: u32,
     is_loaded: bool,
     is_paused: bool,
-    error: Option<io::ErrorKind>,
+    error: Option<String>,
     staged_quirks: Quirks,
     program: Option<Program>,
 }
@@ -126,17 +126,21 @@ impl App {
                 }
             }
             Message::ProgramLoaded(Ok(program)) => {
-                if self.is_loaded {
-                    self.emulator.reset();
+                self.emulator.reset();
+                if let Err(err) = self.emulator.load_program(&program.data) {
+                    self.error = Some(err.to_string());
+                    self.is_loaded = false;
+                    return Task::none();
                 }
-                self.emulator.load_program(&program.data);
+
+                self.error = None;
                 self.program = Some(program);
                 self.is_loaded = true;
                 self.is_paused = false;
                 Task::none()
             }
-            Message::ProgramLoaded(Err(err)) => {
-                self.error = Some(err);
+            Message::ProgramLoaded(Err(kind)) => {
+                self.error = Some(format!("Failed to read file: {kind}"));
                 Task::none()
             }
             Message::Key(message) => {
@@ -148,6 +152,7 @@ impl App {
                 Task::none()
             }
             Message::Stop => {
+                self.error = None;
                 self.is_loaded = false;
                 self.is_paused = false;
                 self.emulator.reset();
@@ -157,9 +162,11 @@ impl App {
                 if self.is_loaded && !self.is_paused {
                     let cycles_per_frame = (self.clock_speed / TIMER_HZ).max(1);
                     for _ in 0..cycles_per_frame {
-                        self.emulator
-                            .emulate()
-                            .expect("Failed while emulating Chip8 instruction");
+                        if let Err(err) = self.emulator.emulate() {
+                            self.error = Some(err.to_string());
+                            self.is_loaded = false;
+                            break;
+                        }
                     }
                     self.emulator.tick_timers();
                 }
@@ -198,9 +205,14 @@ impl App {
             }
             QuirksMessage::Apply => {
                 self.emulator.set_quirks(self.staged_quirks);
-                if self.is_loaded && let Some(program) = &self.program {
+                if self.is_loaded
+                    && let Some(program) = &self.program
+                {
                     self.emulator.reset();
-                    self.emulator.load_program(&program.data);
+                    if let Err(err) = self.emulator.load_program(&program.data) {
+                        self.error = Some(err.to_string());
+                        self.is_loaded = false;
+                    }
                 }
             }
         }
