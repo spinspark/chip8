@@ -94,7 +94,7 @@ impl Chip8 {
             sound_timer: 0,
             keys: [false; KeyCount::USIZE],
             framebuffer: [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE],
-            quirks: Quirks::new(),
+            quirks: Quirks::default(),
             pressed_key: None,
         }
     }
@@ -267,8 +267,10 @@ pub struct Quirks {
     pub release: bool,
 }
 
-impl Default for Quirks {
-    fn default() -> Self {
+impl Quirks {
+    /// Original 1977 RCA COSMAC VIP behaviour
+    #[must_use]
+    pub const fn chip8() -> Self {
         Self {
             vf_reset: true,
             memory: true,
@@ -280,10 +282,9 @@ impl Default for Quirks {
     }
 }
 
-impl Quirks {
-    #[must_use]
-    pub fn new() -> Self {
-        Self::default()
+impl Default for Quirks {
+    fn default() -> Self {
+        Self::chip8()
     }
 }
 

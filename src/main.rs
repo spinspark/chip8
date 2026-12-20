@@ -102,7 +102,7 @@ impl App {
             is_loaded: false,
             is_paused: false,
             error: None,
-            staged_quirks: Quirks::new(),
+            staged_quirks: Quirks::default(),
             program: None,
         }
     }
