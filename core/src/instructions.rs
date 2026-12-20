@@ -271,7 +271,7 @@ impl Chip8 {
 
     // Fx29: LD F, Vx
     pub(crate) const fn op_fx29(&mut self, vx: usize) {
-        let digit = self.registers[vx] as u16;
+        let digit = (self.registers[vx] & 0x0F) as u16;
 
         self.index = digit * 5;
     }
