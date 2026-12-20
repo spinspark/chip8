@@ -110,6 +110,7 @@ impl Chip8 {
         self.sound_timer = 0;
         self.keys = [false; KeyCount::USIZE];
         self.framebuffer = [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE];
+        self.pressed_key = None;
 
         self.memory[..FONT_SET_SIZE].copy_from_slice(&FONT_SET[..]);
     }

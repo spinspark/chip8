@@ -94,11 +94,11 @@ impl Chip8 {
         let vx = ((opcode & 0x0F00) >> 8) as usize;
         let vy = ((opcode & 0x00F0) >> 4) as usize;
 
+        self.registers[vx] |= self.registers[vy];
+
         if self.quirks.vf_reset {
             self.registers[0xF] = 0;
         }
-
-        self.registers[vx] |= self.registers[vy];
     }
 
     // 8xy2: AND Vx, Vy
@@ -106,11 +106,11 @@ impl Chip8 {
         let vx = ((opcode & 0x0F00) >> 8) as usize;
         let vy = ((opcode & 0x00F0) >> 4) as usize;
 
+        self.registers[vx] &= self.registers[vy];
+
         if self.quirks.vf_reset {
             self.registers[0xF] = 0;
         }
-
-        self.registers[vx] &= self.registers[vy];
     }
 
     // 8xy3: XOR Vx, Vy
@@ -118,11 +118,11 @@ impl Chip8 {
         let vx = ((opcode & 0x0F00) >> 8) as usize;
         let vy = ((opcode & 0x00F0) >> 4) as usize;
 
+        self.registers[vx] ^= self.registers[vy];
+
         if self.quirks.vf_reset {
             self.registers[0xF] = 0;
         }
-
-        self.registers[vx] ^= self.registers[vy];
     }
 
     // 8xy4: ADD Vx, Vy
