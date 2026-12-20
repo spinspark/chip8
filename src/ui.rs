@@ -1,6 +1,6 @@
 use crate::Message;
 use iced::alignment::Vertical;
-use iced::widget::{Button, Checkbox, button, checkbox, container, row, text};
+use iced::widget::{Button, Checkbox, button, checkbox, container, row, rule, text};
 use iced::{Border, Color, Element, Length};
 
 pub type Item<'a> = iced_aw::menu::Item<'a, Message, iced::Theme, iced::Renderer>;
@@ -79,6 +79,21 @@ pub fn menu_item(label: &str) -> Button<'_, Message> {
     styled_menu_button(label, true).width(Length::Fill)
 }
 
+pub fn menu_preset(label: &str, is_active: bool) -> Button<'_, Message> {
+    let indicator = if is_active { "✓" } else { "" };
+
+    button(
+        row![
+            text(indicator).size(13).width(14),
+            text(label).size(13).align_y(Vertical::Center),
+        ]
+        .align_y(Vertical::Center),
+    )
+    .padding([4, 8])
+    .width(Length::Fill)
+    .style(menu_button_style(true))
+}
+
 pub fn menu_checkbox(label: &str, is_checked: bool) -> Checkbox<'_, Message> {
     checkbox(is_checked)
         .label(label)
@@ -95,33 +110,50 @@ pub fn menu_checkbox(label: &str, is_checked: bool) -> Checkbox<'_, Message> {
         })
 }
 
+pub fn menu_divider<'a>() -> Element<'a, Message> {
+    container(rule::horizontal(1).style(|_| rule::Style {
+        color: Color::from_rgb(0.25, 0.25, 0.27),
+        radius: 0.0.into(),
+        fill_mode: rule::FillMode::Full,
+        snap: true,
+    }))
+    .padding([2, 4])
+    .into()
+}
+
 fn styled_menu_button(label: &str, dim_when_disabled: bool) -> Button<'_, Message> {
     button(text(label).size(13).align_y(Vertical::Center))
         .padding([4, 8])
-        .style(move |_, status| {
-            let (background, text_color) = match status {
-                button::Status::Hovered => (
-                    Some(Color::from_rgba(1.0, 1.0, 1.0, 0.12).into()),
-                    Color::WHITE,
-                ),
-                button::Status::Pressed => (
-                    Some(Color::from_rgba(1.0, 1.0, 1.0, 0.20).into()),
-                    Color::WHITE,
-                ),
-                button::Status::Disabled if dim_when_disabled => {
-                    (None, Color::from_rgba(1.0, 1.0, 1.0, 0.35))
-                }
-                _ => (None, Color::from_rgb(0.9, 0.9, 0.9)),
-            };
+        .style(menu_button_style(dim_when_disabled))
+}
 
-            button::Style {
-                background,
-                text_color,
-                border: Border {
-                    radius: 4.0.into(),
-                    ..Default::default()
-                },
-                ..Default::default()
+fn menu_button_style(
+    dim_when_disabled: bool,
+) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
+    move |_, status| {
+        let (background, text_color) = match status {
+            button::Status::Hovered => (
+                Some(Color::from_rgba(1.0, 1.0, 1.0, 0.12).into()),
+                Color::WHITE,
+            ),
+            button::Status::Pressed => (
+                Some(Color::from_rgba(1.0, 1.0, 1.0, 0.20).into()),
+                Color::WHITE,
+            ),
+            button::Status::Disabled if dim_when_disabled => {
+                (None, Color::from_rgba(1.0, 1.0, 1.0, 0.35))
             }
-        })
+            _ => (None, Color::from_rgb(0.9, 0.9, 0.9)),
+        };
+
+        button::Style {
+            background,
+            text_color,
+            border: Border {
+                radius: 4.0.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
 }

@@ -278,22 +278,39 @@ pub struct Quirks {
 
 impl Quirks {
     /// Original 1977 RCA COSMAC VIP behaviour
-    #[must_use]
-    pub const fn chip8() -> Self {
-        Self {
-            vf_reset: true,
-            memory: true,
-            clip: true,
-            shift: false,
-            jump: false,
-            release: true,
-        }
-    }
+    pub const CHIP8: Self = Self {
+        vf_reset: true,
+        memory: true,
+        clip: true,
+        shift: false,
+        jump: false,
+        release: true,
+    };
+
+    /// 1991 SUPER-CHIP 1.1 behaviour
+    pub const SCHIP: Self = Self {
+        vf_reset: false,
+        memory: false,
+        clip: true,
+        shift: true,
+        jump: true,
+        release: false,
+    };
+
+    /// 2014 XO-CHIP behaviour
+    pub const XO_CHIP: Self = Self {
+        vf_reset: false,
+        memory: true,
+        clip: false,
+        shift: false,
+        jump: false,
+        release: false,
+    };
 }
 
 impl Default for Quirks {
     fn default() -> Self {
-        Self::chip8()
+        Self::CHIP8
     }
 }
 

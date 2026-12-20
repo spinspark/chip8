@@ -5,7 +5,8 @@
 mod ui;
 
 use crate::ui::{
-    Item, MenuBar, error_banner, menu, menu_bar_style, menu_checkbox, menu_header, menu_item,
+    Item, MenuBar, error_banner, menu, menu_bar_style, menu_checkbox, menu_divider, menu_header,
+    menu_item, menu_preset,
 };
 use chip8_core::{Chip8, Display, Quirks};
 use iced::keyboard;
@@ -48,6 +49,7 @@ enum KeyMessage {
 
 #[derive(Debug, Clone, Copy)]
 enum QuirksMessage {
+    SetPreset(Quirks),
     ToggleVfReset(bool),
     ToggleMemory(bool),
     ToggleClip(bool),
@@ -195,6 +197,9 @@ impl App {
 
     fn update_quirks(&mut self, message: QuirksMessage) {
         match message {
+            QuirksMessage::SetPreset(quirks) => {
+                self.staged_quirks = quirks;
+            }
             QuirksMessage::ToggleVfReset(val) => {
                 self.staged_quirks.vf_reset = val;
             }
@@ -263,23 +268,38 @@ impl App {
             Item::with_menu(
                 menu_header("Emulation"),
                 menu(vec![
-                    Item::new(menu_checkbox("Pause", self.is_paused).on_toggle_maybe(
-                        if self.is_loaded {
-                            Some(Message::TogglePause)
-                        } else {
-                            None
-                        },
-                    )),
-                    Item::new(menu_item("Stop").on_press_maybe(if self.is_loaded {
-                        Some(Message::Stop)
-                    } else {
-                        None
-                    })),
+                    Item::new(
+                        menu_checkbox("Pause", self.is_paused)
+                            .on_toggle_maybe((self.is_loaded).then_some(Message::TogglePause)),
+                    ),
+                    Item::new(
+                        menu_item("Stop").on_press_maybe((self.is_loaded).then_some(Message::Stop)),
+                    ),
                 ]),
             ),
             Item::with_menu(
                 menu_header("Quirks"),
                 menu(vec![
+                    Item::new(
+                        menu_preset("CHIP-8", self.staged_quirks == Quirks::CHIP8).on_press_maybe(
+                            (self.staged_quirks != Quirks::CHIP8).then_some(Message::Quirks(
+                                QuirksMessage::SetPreset(Quirks::CHIP8),
+                            )),
+                        ),
+                    ),
+                    Item::new(
+                        menu_preset("SUPER-CHIP", self.staged_quirks == Quirks::SCHIP)
+                            .on_press_maybe((self.staged_quirks != Quirks::SCHIP).then_some(
+                                Message::Quirks(QuirksMessage::SetPreset(Quirks::SCHIP)),
+                            )),
+                    ),
+                    Item::new(
+                        menu_preset("XO-CHIP", self.staged_quirks == Quirks::XO_CHIP)
+                            .on_press_maybe((self.staged_quirks != Quirks::XO_CHIP).then_some(
+                                Message::Quirks(QuirksMessage::SetPreset(Quirks::XO_CHIP)),
+                            )),
+                    ),
+                    Item::new(menu_divider()),
                     Item::new(
                         menu_checkbox("VF Reset", self.staged_quirks.vf_reset)
                             .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleVfReset(b))),
@@ -304,20 +324,18 @@ impl App {
                         menu_checkbox("Release", self.staged_quirks.release)
                             .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleRelease(b))),
                     ),
-                    Item::new(menu_item("Discard Changes").on_press_maybe(
-                        if self.staged_quirks == self.emulator.quirks() {
-                            None
-                        } else {
-                            Some(Message::Quirks(QuirksMessage::Discard))
-                        },
-                    )),
-                    Item::new(menu_item("Apply Changes").on_press_maybe(
-                        if self.staged_quirks == self.emulator.quirks() {
-                            None
-                        } else {
-                            Some(Message::Quirks(QuirksMessage::Apply))
-                        },
-                    )),
+                    Item::new(
+                        menu_item("Discard Changes").on_press_maybe(
+                            (self.staged_quirks != self.emulator.quirks())
+                                .then_some(Message::Quirks(QuirksMessage::Discard)),
+                        ),
+                    ),
+                    Item::new(
+                        menu_item("Apply Changes").on_press_maybe(
+                            (self.staged_quirks != self.emulator.quirks())
+                                .then_some(Message::Quirks(QuirksMessage::Apply)),
+                        ),
+                    ),
                 ]),
             ),
         ])
