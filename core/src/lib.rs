@@ -126,6 +126,11 @@ impl Chip8 {
     }
 
     #[must_use]
+    pub const fn is_beeping(&self) -> bool {
+        self.sound_timer > 0
+    }
+
+    #[must_use]
     pub const fn framebuffer(&self) -> &[bool] {
         &self.framebuffer
     }
