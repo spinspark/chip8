@@ -197,11 +197,10 @@ impl App {
                 self.staged_quirks = self.emulator.quirks();
             }
             QuirksMessage::Apply => {
-                if let Some(program) = &self.program {
-                    self.emulator
-                        .reload_with_quirks(self.staged_quirks, &program.data);
-                } else {
-                    self.emulator.set_quirks(self.staged_quirks);
+                self.emulator.set_quirks(self.staged_quirks);
+                if self.is_loaded && let Some(program) = &self.program {
+                    self.emulator.reset();
+                    self.emulator.load_program(&program.data);
                 }
             }
         }

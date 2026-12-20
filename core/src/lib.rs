@@ -119,12 +119,6 @@ impl Chip8 {
         self.memory[StartAddr::USIZE..(StartAddr::USIZE + data.len())].copy_from_slice(data);
     }
 
-    pub fn reload_with_quirks(&mut self, quirks: Quirks, data: &[u8]) {
-        self.quirks = quirks;
-        self.reset();
-        self.load_program(data);
-    }
-
     #[must_use]
     pub const fn is_beeping(&self) -> bool {
         self.sound_timer > 0
