@@ -60,6 +60,7 @@ enum QuirksMessage {
 
 #[derive(Debug, Clone)]
 enum Message {
+    Noop,
     OpenFilePicker,
     ProgramSelected(Option<PathBuf>),
     ProgramLoaded(Result<Program, io::ErrorKind>),
@@ -121,6 +122,7 @@ impl App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::Noop => Task::none(),
             Message::OpenFilePicker => Task::perform(pick_file(), Message::ProgramSelected),
             Message::ProgramSelected(path) => {
                 if let Some(path) = path {

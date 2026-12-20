@@ -70,7 +70,9 @@ pub fn menu(items: Vec<Item<'_>>) -> Menu<'_> {
 }
 
 pub fn menu_header(label: &str) -> Button<'_, Message> {
-    styled_menu_button(label, false).width(Length::Shrink)
+    styled_menu_button(label, false)
+        .width(Length::Shrink)
+        .on_press(Message::Noop)
 }
 
 pub fn menu_item(label: &str) -> Button<'_, Message> {
