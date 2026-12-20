@@ -145,7 +145,9 @@ impl Chip8 {
     }
 
     pub const fn set_key(&mut self, idx: usize, pressed: bool) {
-        self.keys[idx] = pressed;
+        if idx < KeyCount::USIZE {
+            self.keys[idx] = pressed;
+        }
     }
 
     /// Runs a single cycle of the emulator by fetching, decoding, and executing an instruction.
