@@ -1,5 +1,5 @@
 use crate::recents::RecentStore;
-use crate::{Message, QuirksMessage};
+use crate::{EmulationState, Message, QuirksMessage};
 use chip8_core::Quirks;
 use iced::alignment::Vertical;
 use iced::widget::{Button, Checkbox, button, checkbox, container, row, rule, text};
@@ -12,11 +12,13 @@ type MenuBar<'a> = iced_aw::menu::MenuBar<'a, Message, iced::Theme, iced::Render
 
 pub fn menu_bar(
     recents: &RecentStore,
-    is_paused: bool,
-    is_loaded: bool,
+    state: EmulationState,
     staged_quirks: Quirks,
     active_quirks: Quirks,
 ) -> Element<'_, Message> {
+    let is_active = !matches!(state, EmulationState::Stopped);
+    let is_paused = matches!(state, EmulationState::Paused);
+
     let menu_bar = MenuBar::new(vec![
         Item::with_menu(
             menu_header("File"),
@@ -32,9 +34,10 @@ pub fn menu_bar(
             menu(vec![
                 Item::new(
                     menu_checkbox("Pause", is_paused)
-                        .on_toggle_maybe(is_loaded.then_some(Message::TogglePause)),
+                        .on_toggle_maybe(is_active.then_some(Message::TogglePause)),
                 ),
-                Item::new(menu_item("Stop").on_press_maybe(is_loaded.then_some(Message::Stop))),
+                Item::new(menu_item("Reset").on_press_maybe(is_active.then_some(Message::Reset))),
+                Item::new(menu_item("Stop").on_press_maybe(is_active.then_some(Message::Stop))),
             ]),
         ),
         Item::with_menu(
@@ -83,6 +86,7 @@ pub fn menu_bar(
                     menu_checkbox("Release", staged_quirks.release)
                         .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleRelease(b))),
                 ),
+                Item::new(menu_divider()),
                 Item::new(
                     menu_item("Discard Changes").on_press_maybe(
                         (staged_quirks != active_quirks)
@@ -136,7 +140,7 @@ fn recent_menu(recents: &RecentStore) -> Menu<'_> {
 
         list.push(Item::new(menu_divider()));
         list.push(Item::new(
-            menu_item("Clear Recent").on_press(Message::ClearRecents),
+            menu_item("Clear").on_press(Message::ClearRecents),
         ));
         list
     };

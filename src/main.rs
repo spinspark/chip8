@@ -69,6 +69,7 @@ enum Message {
     RecentsSaved(Result<(), String>),
     Key(KeyMessage),
     TogglePause(bool),
+    Reset,
     Stop,
     FrameTick,
     Exit,
@@ -82,13 +83,19 @@ struct Program {
     pub bytes: Vec<u8>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EmulationState {
+    Stopped,
+    Running,
+    Paused,
+}
+
 struct App {
     emulator: Chip8,
     clock_speed: u32,
     staged_quirks: Quirks,
     program: Option<Program>,
-    is_loaded: bool,
-    is_paused: bool,
+    state: EmulationState,
     screen: Handle,
     recents: RecentStore,
     status_error: Option<String>,
@@ -109,8 +116,7 @@ impl App {
             clock_speed: CPU_HZ,
             staged_quirks: Quirks::default(),
             program: None,
-            is_loaded: false,
-            is_paused: false,
+            state: EmulationState::Stopped,
             screen,
             recents: RecentStore::load(),
             status_error: None,
@@ -154,22 +160,13 @@ impl App {
                 Task::none()
             }
             Message::ProgramLoaded(path, Ok(program)) => {
-                self.emulator.reset();
-                self.update_screen();
-                if let Err(err) = self.emulator.load_program(&program.bytes) {
-                    self.status_error = Some(err.to_string());
-                    self.is_loaded = false;
-                    return Task::none();
+                if self.load_program(&program) {
+                    self.program = Some(program);
+                    self.recents.record(&path);
+                    let store = self.recents.clone();
+                    return Task::perform(async move { store.save() }, Message::RecentsSaved);
                 }
-
-                self.recents.record(&path);
-                self.program = Some(program);
-                self.is_loaded = true;
-                self.is_paused = false;
-                self.status_error = None;
-
-                let store = self.recents.clone();
-                Task::perform(async move { store.save() }, Message::RecentsSaved)
+                Task::none()
             }
             Message::ProgramLoaded(path, Err(err)) => {
                 let filename = path
@@ -184,24 +181,33 @@ impl App {
                 Task::none()
             }
             Message::TogglePause(checked) => {
-                self.is_paused = checked;
+                self.state = if checked {
+                    EmulationState::Paused
+                } else {
+                    EmulationState::Running
+                };
+                Task::none()
+            }
+            Message::Reset => {
+                self.reset_program();
                 Task::none()
             }
             Message::Stop => {
                 self.status_error = None;
-                self.is_loaded = false;
-                self.is_paused = false;
+                self.program = None;
+                self.state = EmulationState::Stopped;
                 self.emulator.reset();
                 self.update_screen();
                 Task::none()
             }
             Message::FrameTick => {
-                if self.is_loaded && !self.is_paused {
+                if matches!(self.state, EmulationState::Running) {
                     let cycles_per_frame = (self.clock_speed / TIMER_HZ).max(1);
                     for _ in 0..cycles_per_frame {
                         if let Err(err) = self.emulator.emulate() {
                             self.status_error = Some(err.to_string());
-                            self.is_loaded = false;
+                            self.program = None;
+                            self.state = EmulationState::Stopped;
                             break;
                         }
                     }
@@ -250,16 +256,7 @@ impl App {
             }
             QuirksMessage::Apply => {
                 self.emulator.set_quirks(self.staged_quirks);
-                if self.is_loaded
-                    && let Some(program) = &self.program
-                {
-                    self.emulator.reset();
-                    if let Err(err) = self.emulator.load_program(&program.bytes) {
-                        self.status_error = Some(err.to_string());
-                        self.is_loaded = false;
-                    }
-                    self.update_screen();
-                }
+                self.reset_program();
             }
         }
     }
@@ -283,11 +280,37 @@ impl App {
         self.screen = framebuffer_to_handle(self.emulator.framebuffer());
     }
 
+    fn load_program(&mut self, program: &Program) -> bool {
+        self.emulator.reset();
+        let loaded = match self.emulator.load_program(&program.bytes) {
+            Ok(()) => {
+                self.status_error = None;
+                self.state = EmulationState::Running;
+                true
+            }
+            Err(err) => {
+                self.status_error = Some(err.to_string());
+                self.program = None;
+                self.state = EmulationState::Stopped;
+                false
+            }
+        };
+        self.update_screen();
+        loaded
+    }
+
+    fn reset_program(&mut self) {
+        if let Some(program) = self.program.take()
+            && self.load_program(&program)
+        {
+            self.program = Some(program);
+        }
+    }
+
     fn view(&self) -> Element<'_, Message> {
         let top_bar = menu_bar(
             &self.recents,
-            self.is_paused,
-            self.is_loaded,
+            self.state,
             self.staged_quirks,
             self.emulator.quirks(),
         );
@@ -321,7 +344,7 @@ impl App {
             _ => None,
         })];
 
-        if self.is_loaded && !self.is_paused {
+        if matches!(self.state, EmulationState::Running) {
             let frame = cycles_per_second(TIMER_HZ).map(|_| Message::FrameTick);
             subscriptions.push(frame);
         }
