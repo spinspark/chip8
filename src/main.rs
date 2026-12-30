@@ -69,6 +69,7 @@ enum Message {
     RecentsSaved(Result<(), String>),
     Key(KeyMessage),
     TogglePause(bool),
+    FrameAdvance,
     Reset,
     Stop,
     FrameTick,
@@ -188,6 +189,12 @@ impl App {
                 };
                 Task::none()
             }
+            Message::FrameAdvance => {
+                if !matches!(self.state, EmulationState::Stopped) && self.step_frame() {
+                    self.state = EmulationState::Paused;
+                }
+                Task::none()
+            }
             Message::Reset => {
                 self.reset_program();
                 Task::none()
@@ -202,17 +209,7 @@ impl App {
             }
             Message::FrameTick => {
                 if matches!(self.state, EmulationState::Running) {
-                    let cycles_per_frame = (self.clock_speed / TIMER_HZ).max(1);
-                    for _ in 0..cycles_per_frame {
-                        if let Err(err) = self.emulator.emulate() {
-                            self.status_error = Some(err.to_string());
-                            self.program = None;
-                            self.state = EmulationState::Stopped;
-                            break;
-                        }
-                    }
-                    self.emulator.tick_timers();
-                    self.update_screen();
+                    self.step_frame();
                 }
                 Task::none()
             }
@@ -305,6 +302,22 @@ impl App {
         {
             self.program = Some(program);
         }
+    }
+
+    fn step_frame(&mut self) -> bool {
+        let cycles_per_frame = (self.clock_speed / TIMER_HZ).max(1);
+        for _ in 0..cycles_per_frame {
+            if let Err(err) = self.emulator.emulate() {
+                self.status_error = Some(err.to_string());
+                self.program = None;
+                self.state = EmulationState::Stopped;
+                self.update_screen();
+                return false;
+            }
+        }
+        self.emulator.tick_timers();
+        self.update_screen();
+        true
     }
 
     fn view(&self) -> Element<'_, Message> {

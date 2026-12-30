@@ -36,6 +36,10 @@ pub fn menu_bar(
                     menu_checkbox("Pause", is_paused)
                         .on_toggle_maybe(is_active.then_some(Message::TogglePause)),
                 ),
+                Item::new(
+                    menu_item("Frame Advance")
+                        .on_press_maybe(is_active.then_some(Message::FrameAdvance)),
+                ),
                 Item::new(menu_item("Reset").on_press_maybe(is_active.then_some(Message::Reset))),
                 Item::new(menu_item("Stop").on_press_maybe(is_active.then_some(Message::Stop))),
             ]),
@@ -258,10 +262,7 @@ fn styled_menu_button(label: &str, dim_when_disabled: bool) -> Button<'_, Messag
         .style(menu_button_style(dim_when_disabled))
 }
 
-fn menu_bar_style(
-    _theme: &iced::Theme,
-    _status: iced_aw::style::Status,
-) -> iced_aw::menu::Style {
+fn menu_bar_style(_theme: &iced::Theme, _status: iced_aw::style::Status) -> iced_aw::menu::Style {
     iced_aw::menu::Style {
         bar_background: Color::TRANSPARENT.into(),
         menu_background: Color::from_rgb(0.14, 0.14, 0.15).into(),
