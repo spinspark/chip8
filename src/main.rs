@@ -2,12 +2,11 @@
 #![allow(clippy::map_unwrap_or)]
 #![allow(clippy::option_if_let_else)]
 
+mod recents;
 mod ui;
 
-use crate::ui::{
-    Item, MenuBar, error_banner, menu, menu_bar_style, menu_checkbox, menu_divider, menu_header,
-    menu_item, menu_preset,
-};
+use crate::recents::RecentStore;
+use crate::ui::{error_banner, menu_bar};
 use chip8_core::{Chip8, Display, Quirks};
 use iced::keyboard;
 use iced::keyboard::Key;
@@ -15,10 +14,8 @@ use iced::widget::image::{FilterMethod, Handle};
 use iced::widget::{column as col, container, image, stack};
 use iced::window;
 use iced::{Color, Element, Length, Size, Subscription, Task};
-use iced_aw::menu::DrawPath;
 use rfd::AsyncFileDialog;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 const VIDEO_SCALE: f32 = 10.0;
@@ -65,7 +62,11 @@ enum Message {
     Noop,
     OpenFilePicker,
     ProgramSelected(Option<PathBuf>),
-    ProgramLoaded(Result<Program, io::ErrorKind>),
+    ProgramLoaded(PathBuf, Result<Program, String>),
+    LoadRecent(PathBuf),
+    RemoveRecent(PathBuf),
+    ClearRecents,
+    RecentsSaved(Result<(), String>),
     Key(KeyMessage),
     TogglePause(bool),
     Stop,
@@ -77,8 +78,8 @@ enum Message {
 
 #[derive(Debug, Clone)]
 struct Program {
-    pub name: String,
-    pub data: Vec<u8>,
+    pub title: String,
+    pub bytes: Vec<u8>,
 }
 
 struct App {
@@ -89,7 +90,8 @@ struct App {
     is_loaded: bool,
     is_paused: bool,
     screen: Handle,
-    error: Option<String>,
+    recents: RecentStore,
+    status_error: Option<String>,
 }
 
 impl Default for App {
@@ -110,13 +112,14 @@ impl App {
             is_loaded: false,
             is_paused: false,
             screen,
-            error: None,
+            recents: RecentStore::load(),
+            status_error: None,
         }
     }
 
     fn title(&self) -> String {
         if let Some(program) = &self.program {
-            format!("CHIP-8 Emulator - {}", program.name)
+            format!("CHIP-8 Emulator - {}", program.title)
         } else {
             String::from("CHIP-8 Emulator")
         }
@@ -124,32 +127,56 @@ impl App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Noop => Task::none(),
-            Message::OpenFilePicker => Task::perform(pick_file(), Message::ProgramSelected),
-            Message::ProgramSelected(path) => {
-                if let Some(path) = path {
-                    Task::perform(load_program(path), Message::ProgramLoaded)
-                } else {
-                    Task::none()
-                }
+            Message::Noop | Message::ProgramSelected(None) | Message::RecentsSaved(Ok(())) => {
+                Task::none()
             }
-            Message::ProgramLoaded(Ok(program)) => {
+            Message::OpenFilePicker => Task::perform(
+                pick_program(self.recents.last_dir.clone()),
+                Message::ProgramSelected,
+            ),
+            Message::ProgramSelected(Some(path)) | Message::LoadRecent(path) => {
+                Task::perform(read_program(path), |(path, result)| {
+                    Message::ProgramLoaded(path, result)
+                })
+            }
+            Message::RemoveRecent(path) => {
+                self.recents.remove(&path);
+                let store = self.recents.clone();
+                Task::perform(async move { store.save() }, Message::RecentsSaved)
+            }
+            Message::ClearRecents => {
+                self.recents.clear();
+                let store = self.recents.clone();
+                Task::perform(async move { store.save() }, Message::RecentsSaved)
+            }
+            Message::RecentsSaved(Err(err)) => {
+                self.status_error = Some(format!("Failed to save recents: {err}"));
+                Task::none()
+            }
+            Message::ProgramLoaded(path, Ok(program)) => {
                 self.emulator.reset();
                 self.update_screen();
-                if let Err(err) = self.emulator.load_program(&program.data) {
-                    self.error = Some(err.to_string());
+                if let Err(err) = self.emulator.load_program(&program.bytes) {
+                    self.status_error = Some(err.to_string());
                     self.is_loaded = false;
                     return Task::none();
                 }
 
+                self.recents.record(&path);
                 self.program = Some(program);
                 self.is_loaded = true;
                 self.is_paused = false;
-                self.error = None;
-                Task::none()
+                self.status_error = None;
+
+                let store = self.recents.clone();
+                Task::perform(async move { store.save() }, Message::RecentsSaved)
             }
-            Message::ProgramLoaded(Err(kind)) => {
-                self.error = Some(format!("Failed to read file: {kind}"));
+            Message::ProgramLoaded(path, Err(err)) => {
+                let filename = path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("program");
+                self.status_error = Some(format!("Could not open {filename}: {err}"));
                 Task::none()
             }
             Message::Key(message) => {
@@ -161,7 +188,7 @@ impl App {
                 Task::none()
             }
             Message::Stop => {
-                self.error = None;
+                self.status_error = None;
                 self.is_loaded = false;
                 self.is_paused = false;
                 self.emulator.reset();
@@ -173,7 +200,7 @@ impl App {
                     let cycles_per_frame = (self.clock_speed / TIMER_HZ).max(1);
                     for _ in 0..cycles_per_frame {
                         if let Err(err) = self.emulator.emulate() {
-                            self.error = Some(err.to_string());
+                            self.status_error = Some(err.to_string());
                             self.is_loaded = false;
                             break;
                         }
@@ -189,7 +216,7 @@ impl App {
                 Task::none()
             }
             Message::DismissError => {
-                self.error = None;
+                self.status_error = None;
                 Task::none()
             }
         }
@@ -227,8 +254,8 @@ impl App {
                     && let Some(program) = &self.program
                 {
                     self.emulator.reset();
-                    if let Err(err) = self.emulator.load_program(&program.data) {
-                        self.error = Some(err.to_string());
+                    if let Err(err) = self.emulator.load_program(&program.bytes) {
+                        self.status_error = Some(err.to_string());
                         self.is_loaded = false;
                     }
                     self.update_screen();
@@ -257,98 +284,13 @@ impl App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let menu_bar = MenuBar::new(vec![
-            Item::with_menu(
-                menu_header("File"),
-                menu(vec![
-                    Item::new(menu_item("Open").on_press(Message::OpenFilePicker)),
-                    Item::new(menu_item("Exit").on_press(Message::Exit)),
-                ]),
-            ),
-            Item::with_menu(
-                menu_header("Emulation"),
-                menu(vec![
-                    Item::new(
-                        menu_checkbox("Pause", self.is_paused)
-                            .on_toggle_maybe((self.is_loaded).then_some(Message::TogglePause)),
-                    ),
-                    Item::new(
-                        menu_item("Stop").on_press_maybe((self.is_loaded).then_some(Message::Stop)),
-                    ),
-                ]),
-            ),
-            Item::with_menu(
-                menu_header("Quirks"),
-                menu(vec![
-                    Item::new(
-                        menu_preset("CHIP-8", self.staged_quirks == Quirks::CHIP8).on_press_maybe(
-                            (self.staged_quirks != Quirks::CHIP8).then_some(Message::Quirks(
-                                QuirksMessage::SetPreset(Quirks::CHIP8),
-                            )),
-                        ),
-                    ),
-                    Item::new(
-                        menu_preset("SUPER-CHIP", self.staged_quirks == Quirks::SCHIP)
-                            .on_press_maybe((self.staged_quirks != Quirks::SCHIP).then_some(
-                                Message::Quirks(QuirksMessage::SetPreset(Quirks::SCHIP)),
-                            )),
-                    ),
-                    Item::new(
-                        menu_preset("XO-CHIP", self.staged_quirks == Quirks::XO_CHIP)
-                            .on_press_maybe((self.staged_quirks != Quirks::XO_CHIP).then_some(
-                                Message::Quirks(QuirksMessage::SetPreset(Quirks::XO_CHIP)),
-                            )),
-                    ),
-                    Item::new(menu_divider()),
-                    Item::new(
-                        menu_checkbox("VF Reset", self.staged_quirks.vf_reset)
-                            .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleVfReset(b))),
-                    ),
-                    Item::new(
-                        menu_checkbox("Memory", self.staged_quirks.memory)
-                            .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleMemory(b))),
-                    ),
-                    Item::new(
-                        menu_checkbox("Clip", self.staged_quirks.clip)
-                            .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleClip(b))),
-                    ),
-                    Item::new(
-                        menu_checkbox("Shift", self.staged_quirks.shift)
-                            .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleShift(b))),
-                    ),
-                    Item::new(
-                        menu_checkbox("Jump", self.staged_quirks.jump)
-                            .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleJump(b))),
-                    ),
-                    Item::new(
-                        menu_checkbox("Release", self.staged_quirks.release)
-                            .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleRelease(b))),
-                    ),
-                    Item::new(
-                        menu_item("Discard Changes").on_press_maybe(
-                            (self.staged_quirks != self.emulator.quirks())
-                                .then_some(Message::Quirks(QuirksMessage::Discard)),
-                        ),
-                    ),
-                    Item::new(
-                        menu_item("Apply Changes").on_press_maybe(
-                            (self.staged_quirks != self.emulator.quirks())
-                                .then_some(Message::Quirks(QuirksMessage::Apply)),
-                        ),
-                    ),
-                ]),
-            ),
-        ])
-        .close_on_item_click(true)
-        .close_on_background_click(true)
-        .draw_path(DrawPath::Backdrop)
-        .width(Length::Fill)
-        .style(menu_bar_style);
-
-        let top_bar = container(menu_bar)
-            .width(Length::Fill)
-            .padding([2, 4])
-            .style(|_| container::Style::from(Color::from_rgb(0.11, 0.11, 0.12)));
+        let top_bar = menu_bar(
+            &self.recents,
+            self.is_paused,
+            self.is_loaded,
+            self.staged_quirks,
+            self.emulator.quirks(),
+        );
 
         let screen = image(self.screen.clone())
             .width(Length::Fill)
@@ -357,7 +299,7 @@ impl App {
 
         let mut display_layers = stack![screen];
 
-        if let Some(err) = &self.error {
+        if let Some(err) = &self.status_error {
             display_layers = display_layers.push(error_banner(err));
         }
 
@@ -388,22 +330,33 @@ impl App {
     }
 }
 
-async fn pick_file() -> Option<PathBuf> {
-    AsyncFileDialog::new()
+async fn pick_program(start_dir: Option<PathBuf>) -> Option<PathBuf> {
+    let mut dialog = AsyncFileDialog::new()
         .set_title("Select Program")
-        .pick_file()
-        .await
-        .map(PathBuf::from)
+        .add_filter("CHIP-8 Program", &["ch8", "rom", "bin"]);
+
+    if let Some(dir) = start_dir {
+        dialog = dialog.set_directory(dir);
+    }
+
+    dialog.pick_file().await.map(PathBuf::from)
 }
 
-async fn load_program(path: impl AsRef<Path>) -> Result<Program, io::ErrorKind> {
-    let name = path
-        .as_ref()
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| String::from("unknown"));
-    let data = tokio::fs::read(path).await.map_err(|err| err.kind())?;
-    Ok(Program { name, data })
+async fn read_program(path: PathBuf) -> (PathBuf, Result<Program, String>) {
+    let result = tokio::fs::read(&path)
+        .await
+        .map(|bytes| {
+            let title = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Unknown Program")
+                .to_string();
+
+            Program { title, bytes }
+        })
+        .map_err(|err| err.to_string());
+
+    (path, result)
 }
 
 fn framebuffer_to_rgba(framebuffer: &[bool]) -> Vec<u8> {
