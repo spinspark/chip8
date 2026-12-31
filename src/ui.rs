@@ -10,14 +10,14 @@ type Item<'a> = iced_aw::menu::Item<'a, Message, iced::Theme, iced::Renderer>;
 type Menu<'a> = iced_aw::menu::Menu<'a, Message, iced::Theme, iced::Renderer>;
 type MenuBar<'a> = iced_aw::menu::MenuBar<'a, Message, iced::Theme, iced::Renderer>;
 
-pub fn menu_bar(
-    recents: &RecentStore,
-    state: EmulationState,
+pub fn menu_bar<'a>(
+    recents: &'a RecentStore,
+    state: &'a EmulationState,
     staged_quirks: Quirks,
     active_quirks: Quirks,
-) -> Element<'_, Message> {
-    let is_active = !matches!(state, EmulationState::Stopped);
-    let is_paused = matches!(state, EmulationState::Paused);
+) -> Element<'a, Message> {
+    let is_active = state.is_active();
+    let is_paused = state.is_paused();
 
     let menu_bar = MenuBar::new(vec![
         Item::with_menu(

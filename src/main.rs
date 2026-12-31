@@ -84,18 +84,49 @@ struct Program {
     pub bytes: Vec<u8>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EmulationState {
+#[derive(Debug, Clone)]
+enum EmulationState {
     Stopped,
-    Running,
-    Paused,
+    Running(Program),
+    Paused(Program),
+}
+
+impl EmulationState {
+    pub const fn is_active(&self) -> bool {
+        !matches!(self, Self::Stopped)
+    }
+
+    pub const fn is_paused(&self) -> bool {
+        matches!(self, Self::Paused(_))
+    }
+
+    pub const fn is_running(&self) -> bool {
+        matches!(self, Self::Running(_))
+    }
+
+    fn pause(&mut self) {
+        match std::mem::replace(self, Self::Stopped) {
+            Self::Running(program) | Self::Paused(program) => {
+                *self = Self::Paused(program);
+            }
+            Self::Stopped => {}
+        }
+    }
+
+    fn resume(&mut self) {
+        match std::mem::replace(self, Self::Stopped) {
+            Self::Running(program) | Self::Paused(program) => {
+                *self = Self::Running(program);
+            }
+            Self::Stopped => {}
+        }
+    }
 }
 
 struct App {
     emulator: Chip8,
     clock_speed: u32,
     staged_quirks: Quirks,
-    program: Option<Program>,
     state: EmulationState,
     screen: Handle,
     recents: RecentStore,
@@ -116,7 +147,6 @@ impl App {
             emulator,
             clock_speed: CPU_HZ,
             staged_quirks: Quirks::default(),
-            program: None,
             state: EmulationState::Stopped,
             screen,
             recents: RecentStore::load(),
@@ -125,10 +155,11 @@ impl App {
     }
 
     fn title(&self) -> String {
-        if let Some(program) = &self.program {
-            format!("CHIP-8 Emulator - {}", program.title)
-        } else {
-            String::from("CHIP-8 Emulator")
+        match &self.state {
+            EmulationState::Running(program) | EmulationState::Paused(program) => {
+                format!("CHIP-8 Emulator - {}", program.title)
+            }
+            EmulationState::Stopped => String::from("CHIP-8 Emulator"),
         }
     }
 
@@ -161,8 +192,7 @@ impl App {
                 Task::none()
             }
             Message::ProgramLoaded(path, Ok(program)) => {
-                if self.load_program(&program) {
-                    self.program = Some(program);
+                if self.load_program(program) {
                     self.recents.record(&path);
                     let store = self.recents.clone();
                     return Task::perform(async move { store.save() }, Message::RecentsSaved);
@@ -182,16 +212,16 @@ impl App {
                 Task::none()
             }
             Message::TogglePause(checked) => {
-                self.state = if checked {
-                    EmulationState::Paused
+                if checked {
+                    self.state.pause();
                 } else {
-                    EmulationState::Running
-                };
+                    self.state.resume();
+                }
                 Task::none()
             }
             Message::FrameAdvance => {
-                if !matches!(self.state, EmulationState::Stopped) && self.step_frame() {
-                    self.state = EmulationState::Paused;
+                if self.state.is_active() && self.step_frame() {
+                    self.state.pause();
                 }
                 Task::none()
             }
@@ -201,14 +231,13 @@ impl App {
             }
             Message::Stop => {
                 self.status_error = None;
-                self.program = None;
                 self.state = EmulationState::Stopped;
                 self.emulator.reset();
                 self.update_screen();
                 Task::none()
             }
             Message::FrameTick => {
-                if matches!(self.state, EmulationState::Running) {
+                if self.state.is_running() {
                     self.step_frame();
                 }
                 Task::none()
@@ -277,17 +306,16 @@ impl App {
         self.screen = framebuffer_to_handle(self.emulator.framebuffer());
     }
 
-    fn load_program(&mut self, program: &Program) -> bool {
+    fn load_program(&mut self, program: Program) -> bool {
         self.emulator.reset();
         let loaded = match self.emulator.load_program(&program.bytes) {
             Ok(()) => {
                 self.status_error = None;
-                self.state = EmulationState::Running;
+                self.state = EmulationState::Running(program);
                 true
             }
             Err(err) => {
                 self.status_error = Some(err.to_string());
-                self.program = None;
                 self.state = EmulationState::Stopped;
                 false
             }
@@ -297,10 +325,11 @@ impl App {
     }
 
     fn reset_program(&mut self) {
-        if let Some(program) = self.program.take()
-            && self.load_program(&program)
-        {
-            self.program = Some(program);
+        match std::mem::replace(&mut self.state, EmulationState::Stopped) {
+            EmulationState::Running(program) | EmulationState::Paused(program) => {
+                self.load_program(program);
+            }
+            EmulationState::Stopped => {}
         }
     }
 
@@ -309,7 +338,6 @@ impl App {
         for _ in 0..cycles_per_frame {
             if let Err(err) = self.emulator.emulate() {
                 self.status_error = Some(err.to_string());
-                self.program = None;
                 self.state = EmulationState::Stopped;
                 self.update_screen();
                 return false;
@@ -323,7 +351,7 @@ impl App {
     fn view(&self) -> Element<'_, Message> {
         let top_bar = menu_bar(
             &self.recents,
-            self.state,
+            &self.state,
             self.staged_quirks,
             self.emulator.quirks(),
         );
@@ -357,7 +385,7 @@ impl App {
             _ => None,
         })];
 
-        if matches!(self.state, EmulationState::Running) {
+        if self.state.is_running() {
             let frame = cycles_per_second(TIMER_HZ).map(|_| Message::FrameTick);
             subscriptions.push(frame);
         }
