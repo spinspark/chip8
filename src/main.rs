@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 const VIDEO_SCALE: f32 = 10.0;
 
 const TIMER_HZ: u32 = 60;
-const CPU_HZ: u32 = 500;
+const CPU_HZ: u32 = 480;
 
 fn main() -> iced::Result {
     iced::application(App::default, App::update, App::view)
@@ -73,6 +73,7 @@ enum Message {
     Reset,
     Stop,
     FrameTick,
+    SetClockSpeed(u32),
     Exit,
     Quirks(QuirksMessage),
     DismissError,
@@ -242,6 +243,10 @@ impl App {
                 }
                 Task::none()
             }
+            Message::SetClockSpeed(clock_speed) => {
+                self.clock_speed = clock_speed;
+                Task::none()
+            }
             Message::Exit => window::latest().and_then(window::close),
             Message::Quirks(message) => {
                 self.update_quirks(message);
@@ -352,6 +357,7 @@ impl App {
         let top_bar = menu_bar(
             &self.recents,
             &self.state,
+            self.clock_speed,
             self.staged_quirks,
             self.emulator.quirks(),
         );

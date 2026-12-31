@@ -2,7 +2,7 @@ use crate::recents::RecentStore;
 use crate::{EmulationState, Message, QuirksMessage};
 use chip8_core::Quirks;
 use iced::alignment::Vertical;
-use iced::widget::{Button, Checkbox, button, checkbox, container, row, rule, text};
+use iced::widget::{button, checkbox, container, row, rule, text, Button, Checkbox, Radio, radio};
 use iced::{Border, Color, Element, Length};
 use iced_aw::menu::DrawPath;
 
@@ -10,101 +10,26 @@ type Item<'a> = iced_aw::menu::Item<'a, Message, iced::Theme, iced::Renderer>;
 type Menu<'a> = iced_aw::menu::Menu<'a, Message, iced::Theme, iced::Renderer>;
 type MenuBar<'a> = iced_aw::menu::MenuBar<'a, Message, iced::Theme, iced::Renderer>;
 
+const SPEED_PRESETS: &[(&str, u32)] = &[
+    ("300 Hz", 300),
+    ("480 Hz (Default)", 480),
+    ("720 Hz", 720),
+    ("1200 Hz", 1200),
+    ("1800 Hz", 1800),
+    ("6000 Hz (XO-CHIP)", 6000),
+];
+
 pub fn menu_bar<'a>(
     recents: &'a RecentStore,
     state: &'a EmulationState,
+    clock_speed: u32,
     staged_quirks: Quirks,
     active_quirks: Quirks,
 ) -> Element<'a, Message> {
-    let is_active = state.is_active();
-    let is_paused = state.is_paused();
-
     let menu_bar = MenuBar::new(vec![
-        Item::with_menu(
-            menu_header("File"),
-            menu(vec![
-                Item::new(menu_item("Open").on_press(Message::OpenFilePicker)),
-                Item::with_menu(menu_submenu("Open Recent"), recent_menu(recents)),
-                Item::new(menu_divider()),
-                Item::new(menu_item("Exit").on_press(Message::Exit)),
-            ]),
-        ),
-        Item::with_menu(
-            menu_header("Emulation"),
-            menu(vec![
-                Item::new(
-                    menu_checkbox("Pause", is_paused)
-                        .on_toggle_maybe(is_active.then_some(Message::TogglePause)),
-                ),
-                Item::new(
-                    menu_item("Frame Advance")
-                        .on_press_maybe(is_active.then_some(Message::FrameAdvance)),
-                ),
-                Item::new(menu_item("Reset").on_press_maybe(is_active.then_some(Message::Reset))),
-                Item::new(menu_item("Stop").on_press_maybe(is_active.then_some(Message::Stop))),
-            ]),
-        ),
-        Item::with_menu(
-            menu_header("Quirks"),
-            menu(vec![
-                Item::new(
-                    menu_preset("CHIP-8", staged_quirks == Quirks::CHIP8).on_press_maybe(
-                        (staged_quirks != Quirks::CHIP8)
-                            .then_some(Message::Quirks(QuirksMessage::SetPreset(Quirks::CHIP8))),
-                    ),
-                ),
-                Item::new(
-                    menu_preset("SUPER-CHIP", staged_quirks == Quirks::SCHIP).on_press_maybe(
-                        (staged_quirks != Quirks::SCHIP)
-                            .then_some(Message::Quirks(QuirksMessage::SetPreset(Quirks::SCHIP))),
-                    ),
-                ),
-                Item::new(
-                    menu_preset("XO-CHIP", staged_quirks == Quirks::XO_CHIP).on_press_maybe(
-                        (staged_quirks != Quirks::XO_CHIP)
-                            .then_some(Message::Quirks(QuirksMessage::SetPreset(Quirks::XO_CHIP))),
-                    ),
-                ),
-                Item::new(menu_divider()),
-                Item::new(
-                    menu_checkbox("VF Reset", staged_quirks.vf_reset)
-                        .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleVfReset(b))),
-                ),
-                Item::new(
-                    menu_checkbox("Memory", staged_quirks.memory)
-                        .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleMemory(b))),
-                ),
-                Item::new(
-                    menu_checkbox("Clip", staged_quirks.clip)
-                        .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleClip(b))),
-                ),
-                Item::new(
-                    menu_checkbox("Shift", staged_quirks.shift)
-                        .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleShift(b))),
-                ),
-                Item::new(
-                    menu_checkbox("Jump", staged_quirks.jump)
-                        .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleJump(b))),
-                ),
-                Item::new(
-                    menu_checkbox("Release", staged_quirks.release)
-                        .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleRelease(b))),
-                ),
-                Item::new(menu_divider()),
-                Item::new(
-                    menu_item("Discard Changes").on_press_maybe(
-                        (staged_quirks != active_quirks)
-                            .then_some(Message::Quirks(QuirksMessage::Discard)),
-                    ),
-                ),
-                Item::new(
-                    menu_item("Apply Changes").on_press_maybe(
-                        (staged_quirks != active_quirks)
-                            .then_some(Message::Quirks(QuirksMessage::Apply)),
-                    ),
-                ),
-            ]),
-        ),
+        file_menu(recents),
+        emulation_menu(state, clock_speed),
+        quirks_menu(staged_quirks, active_quirks),
     ])
     .close_on_item_click(true)
     .close_on_background_click(true)
@@ -120,7 +45,107 @@ pub fn menu_bar<'a>(
     top_bar.into()
 }
 
-fn recent_menu(recents: &RecentStore) -> Menu<'_> {
+fn file_menu(recents: &RecentStore) -> Item<'_> {
+    Item::with_menu(
+        menu_header("File"),
+        menu(vec![
+            Item::new(menu_item("Open").on_press(Message::OpenFilePicker)),
+            recent_menu(recents),
+            Item::new(menu_divider()),
+            Item::new(menu_item("Exit").on_press(Message::Exit)),
+        ]),
+    )
+}
+
+fn emulation_menu(state: &EmulationState, clock_speed: u32) -> Item<'_> {
+    let is_active = state.is_active();
+    let is_paused = state.is_paused();
+
+    Item::with_menu(
+        menu_header("Emulation"),
+        menu(vec![
+            Item::new(
+                menu_checkbox("Pause", is_paused)
+                    .on_toggle_maybe(is_active.then_some(Message::TogglePause)),
+            ),
+            Item::new(
+                menu_item("Frame Advance")
+                    .on_press_maybe(is_active.then_some(Message::FrameAdvance)),
+            ),
+            Item::new(menu_item("Reset").on_press_maybe(is_active.then_some(Message::Reset))),
+            Item::new(menu_item("Stop").on_press_maybe(is_active.then_some(Message::Stop))),
+            Item::new(menu_divider()),
+            speed_menu(clock_speed),
+        ]),
+    )
+}
+
+
+fn quirks_menu(staged_quirks: Quirks, active_quirks: Quirks) -> Item<'static> {
+    Item::with_menu(
+        menu_header("Quirks"),
+        menu(vec![
+            Item::new(
+                menu_preset("CHIP-8", staged_quirks == Quirks::CHIP8).on_press_maybe(
+                    (staged_quirks != Quirks::CHIP8)
+                        .then_some(Message::Quirks(QuirksMessage::SetPreset(Quirks::CHIP8))),
+                ),
+            ),
+            Item::new(
+                menu_preset("SUPER-CHIP", staged_quirks == Quirks::SCHIP).on_press_maybe(
+                    (staged_quirks != Quirks::SCHIP)
+                        .then_some(Message::Quirks(QuirksMessage::SetPreset(Quirks::SCHIP))),
+                ),
+            ),
+            Item::new(
+                menu_preset("XO-CHIP", staged_quirks == Quirks::XO_CHIP).on_press_maybe(
+                    (staged_quirks != Quirks::XO_CHIP)
+                        .then_some(Message::Quirks(QuirksMessage::SetPreset(Quirks::XO_CHIP))),
+                ),
+            ),
+            Item::new(menu_divider()),
+            Item::new(
+                menu_checkbox("VF Reset", staged_quirks.vf_reset)
+                    .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleVfReset(b))),
+            ),
+            Item::new(
+                menu_checkbox("Memory", staged_quirks.memory)
+                    .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleMemory(b))),
+            ),
+            Item::new(
+                menu_checkbox("Clip", staged_quirks.clip)
+                    .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleClip(b))),
+            ),
+            Item::new(
+                menu_checkbox("Shift", staged_quirks.shift)
+                    .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleShift(b))),
+            ),
+            Item::new(
+                menu_checkbox("Jump", staged_quirks.jump)
+                    .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleJump(b))),
+            ),
+            Item::new(
+                menu_checkbox("Release", staged_quirks.release)
+                    .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleRelease(b))),
+            ),
+            Item::new(menu_divider()),
+            Item::new(
+                menu_item("Discard Changes").on_press_maybe(
+                    (staged_quirks != active_quirks)
+                        .then_some(Message::Quirks(QuirksMessage::Discard)),
+                ),
+            ),
+            Item::new(
+                menu_item("Apply Changes").on_press_maybe(
+                    (staged_quirks != active_quirks)
+                        .then_some(Message::Quirks(QuirksMessage::Apply)),
+                ),
+            ),
+        ]),
+    )
+}
+
+fn recent_menu(recents: &RecentStore) -> Item<'_> {
     let items: Vec<Item<'_>> = if recents.items.is_empty() {
         vec![Item::new(menu_item("No Recent Programs"))]
     } else {
@@ -135,8 +160,8 @@ fn recent_menu(recents: &RecentStore) -> Menu<'_> {
                         .style(menu_button_style(true))
                         .on_press(Message::RemoveRecent(entry.path.clone())),
                 ]
-                .spacing(4)
-                .align_y(Vertical::Center);
+                    .spacing(4)
+                    .align_y(Vertical::Center);
 
                 Item::new(row_item)
             })
@@ -149,8 +174,24 @@ fn recent_menu(recents: &RecentStore) -> Menu<'_> {
         list
     };
 
-    Menu::new(items).max_width(240.0).offset(4.0).spacing(4.0)
+    Item::with_menu(
+        menu_submenu("Open Recent"),
+        Menu::new(items).max_width(240.0).offset(4.0).spacing(4.0),
+    )
 }
+
+fn speed_menu(clock_speed: u32) -> Item<'static> {
+    let items = SPEED_PRESETS
+        .iter()
+        .map(|&(label, hz)| Item::new(menu_radio(label, hz, Some(clock_speed))))
+        .collect();
+
+    Item::with_menu(
+        menu_submenu("Speed"),
+        Menu::new(items).max_width(185.0).offset(4.0).spacing(4.0),
+    )
+}
+
 
 pub fn error_banner(err: &str) -> Element<'_, Message> {
     let banner = container(
@@ -241,6 +282,18 @@ fn menu_checkbox(label: &str, is_checked: bool) -> Checkbox<'_, Message> {
                 checkbox::Status::Disabled { .. } => Some(Color::from_rgba(1.0, 1.0, 1.0, 0.35)),
                 _ => Some(Color::from_rgb(0.9, 0.9, 0.9)),
             };
+            style
+        })
+}
+
+fn menu_radio(label: &str, value: u32, selected: Option<u32>) -> Radio<'_, Message> {
+    radio(label, value, selected, Message::SetClockSpeed)
+        .size(14)
+        .text_size(13)
+        .width(Length::Fill)
+        .style(|theme, status| {
+            let mut style = radio::default(theme, status);
+            style.text_color = Some(Color::from_rgb(0.9, 0.9, 0.9));
             style
         })
 }
