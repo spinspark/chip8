@@ -9,6 +9,7 @@ dirs = "7.0"
 iced = {version = "0.14", features = ["tokio", "image-without-codecs"]}
 iced_aw = {version = "0.14", default-features = false, features = ["menu"]}
 rfd = {version = "0.18", default-features = false, features = ["xdg-portal"]}
+rodio = { version = "0.23", features = ["playback"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = {version = "1", features = ["fs"]}

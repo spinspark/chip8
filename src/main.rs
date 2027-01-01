@@ -1,5 +1,6 @@
 mod recents;
 mod ui;
+mod audio;
 
 use crate::recents::RecentStore;
 use crate::ui::{error_banner, menu_bar};
@@ -13,6 +14,7 @@ use iced::{Color, Element, Length, Size, Subscription, Task};
 use rfd::AsyncFileDialog;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use crate::audio::Beeper;
 
 const VIDEO_SCALE: f32 = 10.0;
 
@@ -126,6 +128,7 @@ struct App {
     staged_quirks: Quirks,
     state: EmulationState,
     screen: Handle,
+    beeper: Option<Beeper>,
     recents: RecentStore,
     status_error: Option<String>,
 }
@@ -146,6 +149,7 @@ impl App {
             staged_quirks: Quirks::default(),
             state: EmulationState::Stopped,
             screen,
+            beeper: Beeper::new(),
             recents: RecentStore::load(),
             status_error: None,
         }
@@ -214,11 +218,13 @@ impl App {
                 } else {
                     self.state.resume();
                 }
+                self.sync_audio();
                 Task::none()
             }
             Message::FrameAdvance => {
                 if self.state.is_active() && self.step_frame() {
                     self.state.pause();
+                    self.sync_audio();
                 }
                 Task::none()
             }
@@ -230,6 +236,7 @@ impl App {
                 self.status_error = None;
                 self.state = EmulationState::Stopped;
                 self.emulator.reset();
+                self.sync_audio();
                 self.update_screen();
                 Task::none()
             }
@@ -321,6 +328,7 @@ impl App {
                 false
             }
         };
+        self.sync_audio();
         self.update_screen();
         loaded
     }
@@ -340,13 +348,22 @@ impl App {
             if let Err(err) = self.emulator.emulate() {
                 self.status_error = Some(err.to_string());
                 self.state = EmulationState::Stopped;
+                self.sync_audio();
                 self.update_screen();
                 return false;
             }
         }
         self.emulator.tick_timers();
+        self.sync_audio();
         self.update_screen();
         true
+    }
+
+    fn sync_audio(&self) {
+        if let Some(beeper) = &self.beeper {
+            let should_beep = self.state.is_running() && self.emulator.is_beeping();
+            beeper.set_active(should_beep);
+        }
     }
 
     fn view(&self) -> Element<'_, Message> {
