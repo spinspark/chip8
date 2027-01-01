@@ -13,13 +13,15 @@ use iced::window;
 use iced::{Color, Element, Length, Size, Subscription, Task};
 use iced::{ContentFit, keyboard};
 use rfd::AsyncFileDialog;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const VIDEO_SCALE: f32 = 10.0;
 
 const TIMER_HZ: u32 = 60;
 const CPU_HZ: u32 = 480;
+
+const SUPPORTED_EXTENSIONS: &[&str] = &["ch8", "rom", "bin"];
 
 fn main() -> iced::Result {
     iced::application(App::default, App::update, App::view)
@@ -60,12 +62,12 @@ enum QuirksMessage {
 enum Message {
     Noop,
     OpenFilePicker,
-    ProgramSelected(Option<PathBuf>),
+    ProgramSelected(PathBuf),
     ProgramLoaded(PathBuf, Result<Program, String>),
     LoadRecent(PathBuf),
     RemoveRecent(PathBuf),
     ClearRecents,
-    RecentsSaved(Result<(), String>),
+    RecentsSaveFailed(String),
     Key(KeyMessage),
     TogglePause(bool),
     FrameAdvance,
@@ -167,37 +169,30 @@ impl App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
-            Message::Noop | Message::ProgramSelected(None) | Message::RecentsSaved(Ok(())) => {
-                Task::none()
-            }
-            Message::OpenFilePicker => Task::perform(
-                pick_program(self.recents.last_dir.clone()),
-                Message::ProgramSelected,
-            ),
-            Message::ProgramSelected(Some(path)) | Message::LoadRecent(path) => {
+            Message::Noop => Task::none(),
+            Message::OpenFilePicker => Task::future(pick_program(self.recents.last_dir.clone()))
+                .and_then(|path| Task::done(Message::ProgramSelected(path))),
+            Message::ProgramSelected(path) | Message::LoadRecent(path) => {
                 Task::perform(read_program(path), |(path, result)| {
                     Message::ProgramLoaded(path, result)
                 })
             }
             Message::RemoveRecent(path) => {
                 self.recents.remove(&path);
-                let store = self.recents.clone();
-                Task::perform(async move { store.save() }, Message::RecentsSaved)
+                self.save_recents()
             }
             Message::ClearRecents => {
                 self.recents.clear();
-                let store = self.recents.clone();
-                Task::perform(async move { store.save() }, Message::RecentsSaved)
+                self.save_recents()
             }
-            Message::RecentsSaved(Err(err)) => {
+            Message::RecentsSaveFailed(err) => {
                 self.status_error = Some(format!("Failed to save recents: {err}"));
                 Task::none()
             }
             Message::ProgramLoaded(path, Ok(program)) => {
                 if self.load_program(program) {
                     self.recents.record(&path);
-                    let store = self.recents.clone();
-                    return Task::perform(async move { store.save() }, Message::RecentsSaved);
+                    return self.save_recents();
                 }
                 Task::none()
             }
@@ -370,6 +365,12 @@ impl App {
         }
     }
 
+    fn save_recents(&self) -> Task<Message> {
+        let store = self.recents.clone();
+        Task::future(async move { store.save().err() })
+            .and_then(|err| Task::done(Message::RecentsSaveFailed(err)))
+    }
+
     fn view(&self) -> Element<'_, Message> {
         let top_bar = menu_bar(
             &self.recents,
@@ -397,7 +398,7 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let keys = keyboard::listen().filter_map(|event| match event {
+        let keyboard = keyboard::listen().filter_map(|event| match event {
             keyboard::Event::KeyPressed {
                 key,
                 modifiers: keyboard::Modifiers::NONE,
@@ -409,12 +410,15 @@ impl App {
             _ => None,
         });
 
-        let focus = window::events().filter_map(|(_id, event)| match event {
+        let window = window::events().filter_map(|(_, event)| match event {
             window::Event::Unfocused => Some(Message::Key(KeyMessage::Clear)),
+            window::Event::FileDropped(path) => is_supported_rom(&path)
+                .then_some(path)
+                .map(Message::ProgramSelected),
             _ => None,
         });
 
-        let mut subscriptions = vec![keys, focus];
+        let mut subscriptions = vec![keyboard, window];
 
         if self.state.is_running() {
             let frame = cycles_per_second(TIMER_HZ).map(|_| Message::FrameTick);
@@ -428,7 +432,7 @@ impl App {
 async fn pick_program(start_dir: Option<PathBuf>) -> Option<PathBuf> {
     let mut dialog = AsyncFileDialog::new()
         .set_title("Select Program")
-        .add_filter("CHIP-8 Program", &["ch8", "rom", "bin"]);
+        .add_filter("CHIP-8 Program", SUPPORTED_EXTENSIONS);
 
     if let Some(dir) = start_dir {
         dialog = dialog.set_directory(dir);
@@ -452,6 +456,16 @@ async fn read_program(path: PathBuf) -> (PathBuf, Result<Program, String>) {
         .map_err(|err| err.to_string());
 
     (path, result)
+}
+
+fn is_supported_rom(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| {
+            SUPPORTED_EXTENSIONS
+                .iter()
+                .any(|&supported| ext.eq_ignore_ascii_case(supported))
+        })
 }
 
 fn framebuffer_to_rgba(framebuffer: &[bool]) -> Vec<u8> {
