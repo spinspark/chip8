@@ -1,4 +1,7 @@
+use crate::keypad::Keypad;
+
 mod instructions;
+mod keypad;
 
 const MEMORY_SIZE: usize = 4096;
 const REGISTER_COUNT: usize = 16;
@@ -28,13 +31,6 @@ struct StartAddr;
 impl StartAddr {
     pub const U16: u16 = 0x200;
     pub const USIZE: usize = Self::U16 as usize;
-}
-
-struct KeyCount;
-
-impl KeyCount {
-    pub const U8: u8 = 16;
-    pub const USIZE: usize = Self::U8 as usize;
 }
 
 const FONT_SET: [u8; FONT_SET_SIZE] = [
@@ -69,8 +65,7 @@ pub struct Chip8 {
     sound_timer: u8,
     rng_state: u64,
     quirks: Quirks,
-    keypad: [bool; KeyCount::USIZE],
-    pressed_key: Option<usize>,
+    keypad: Keypad,
 }
 
 impl Chip8 {
@@ -96,8 +91,7 @@ impl Chip8 {
             sound_timer: 0,
             rng_state: seed,
             quirks: Quirks::default(),
-            keypad: [false; KeyCount::USIZE],
-            pressed_key: None,
+            keypad: Keypad::default(),
         }
     }
 
@@ -112,8 +106,7 @@ impl Chip8 {
         self.sp = 0;
         self.delay_timer = 0;
         self.sound_timer = 0;
-        self.keypad.fill(false);
-        self.pressed_key = None;
+        self.keypad.clear();
     }
 
     /// Loads a program into the emulator's memory
@@ -154,9 +147,7 @@ impl Chip8 {
     }
 
     pub const fn set_key(&mut self, idx: usize, pressed: bool) {
-        if idx < KeyCount::USIZE {
-            self.keypad[idx] = pressed;
-        }
+        self.keypad.set(idx, pressed);
     }
 
     /// Runs a single cycle of the emulator by fetching, decoding, and executing an instruction.

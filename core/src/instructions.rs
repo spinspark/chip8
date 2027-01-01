@@ -1,4 +1,4 @@
-use crate::{Chip8, Display, ExecuteError, KeyCount, STACK_SIZE};
+use crate::{Chip8, Display, ExecuteError, STACK_SIZE};
 
 impl Chip8 {
     // 00E0: CLS
@@ -157,11 +157,8 @@ impl Chip8 {
 
     // Bnnn: JP V0, addr
     pub(crate) const fn op_bnnn(&mut self, vx: usize, addr: u16) {
-        if self.quirks.jump {
-            self.pc = addr + self.registers[vx] as u16;
-        } else {
-            self.pc = self.registers[0] as u16 + addr;
-        }
+        let reg = if self.quirks.jump { vx } else { 0 };
+        self.pc = addr + self.registers[reg] as u16;
     }
 
     // Cxkk: RND Vx, byte
@@ -185,27 +182,27 @@ impl Chip8 {
 
     // Dxyn: DRW Vx, Vy, nibble
     pub(crate) fn op_dxyn(&mut self, vx: usize, vy: usize, height: u8) {
-        let x_pos = self.registers[vx] % Display::WIDTH_U8;
-        let y_pos = self.registers[vy] % Display::HEIGHT_U8;
+        let x_origin = self.registers[vx] % Display::WIDTH_U8;
+        let y_origin = self.registers[vy] % Display::HEIGHT_U8;
 
         let mut flipped = false;
 
         for row in 0..height {
             let sprite_byte = self.read_mem(self.index.wrapping_add(row as u16));
 
-            if self.quirks.clip && (y_pos + row) >= Display::HEIGHT_U8 {
+            if self.quirks.clip && (y_origin + row) >= Display::HEIGHT_U8 {
                 break;
             }
 
             for col in 0..8 {
-                if self.quirks.clip && (x_pos + col) >= Display::WIDTH_U8 {
+                if self.quirks.clip && (x_origin + col) >= Display::WIDTH_U8 {
                     break;
                 }
 
                 if (sprite_byte & (0x80 >> col)) != 0 {
-                    let x_pos = ((x_pos + col) % Display::WIDTH_U8) as usize;
-                    let y_pos = ((y_pos + row) % Display::HEIGHT_U8) as usize;
-                    let idx = x_pos + Display::WIDTH_USIZE * y_pos;
+                    let pixel_x = ((x_origin + col) % Display::WIDTH_U8) as usize;
+                    let pixel_y = ((y_origin + row) % Display::HEIGHT_U8) as usize;
+                    let idx = pixel_x + Display::WIDTH_USIZE * pixel_y;
 
                     flipped |= self.framebuffer[idx];
                     self.framebuffer[idx] ^= true;
@@ -217,18 +214,18 @@ impl Chip8 {
 
     // Ex9E: SKP vx
     pub(crate) const fn op_ex9e(&mut self, vx: usize) {
-        let key = (self.registers[vx] & 0x0F) as usize;
+        let key = self.registers[vx] & 0x0F;
 
-        if self.keypad[key] {
+        if self.keypad.is_pressed(key) {
             self.pc += 2;
         }
     }
 
     // ExA1: SKNP Vx
     pub(crate) const fn op_exa1(&mut self, vx: usize) {
-        let key = (self.registers[vx] & 0x0F) as usize;
+        let key = self.registers[vx] & 0x0F;
 
-        if !self.keypad[key] {
+        if !self.keypad.is_pressed(key) {
             self.pc += 2;
         }
     }
@@ -240,27 +237,15 @@ impl Chip8 {
 
     // Fx0A: LD Vx, K
     pub(crate) fn op_fx0a(&mut self, vx: usize) {
-        let mut done = false;
+        let key = if self.quirks.release {
+            self.keypad.wait_for_release()
+        } else {
+            self.keypad.first_pressed()
+        };
 
-        if !self.quirks.release || self.pressed_key.is_none() {
-            for i in 0..KeyCount::U8 {
-                if self.keypad[i as usize] {
-                    self.registers[vx] = i;
-                    if !self.quirks.release {
-                        done = true;
-                    }
-                    self.pressed_key = Some(i as usize);
-                    break;
-                }
-            }
-        }
-
-        if self.quirks.release && self.pressed_key.is_some_and(|val| !self.keypad[val]) {
-            self.pressed_key = None;
-            done = true;
-        }
-
-        if !done {
+        if let Some(key) = key {
+            self.registers[vx] = key;
+        } else {
             self.pc -= 2;
         }
     }
@@ -289,18 +274,10 @@ impl Chip8 {
 
     // Fx33: LD B, Vx
     pub(crate) const fn op_fx33(&mut self, vx: usize) {
-        let mut value = self.registers[vx];
-
-        // Ones-place
+        let value = self.registers[vx];
+        self.write_mem(self.index, value / 100);
+        self.write_mem(self.index.wrapping_add(1), (value / 10) % 10);
         self.write_mem(self.index.wrapping_add(2), value % 10);
-        value /= 10;
-
-        // Tens-place
-        self.write_mem(self.index.wrapping_add(1), value % 10);
-        value /= 10;
-
-        // Hundreds-place
-        self.write_mem(self.index, value % 10);
     }
 
     // Fx55: LD [I], Vx
