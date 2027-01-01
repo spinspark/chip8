@@ -1,7 +1,3 @@
-#![allow(clippy::cast_lossless)]
-#![allow(clippy::map_unwrap_or)]
-#![allow(clippy::option_if_let_else)]
-
 mod instructions;
 
 const MEMORY_SIZE: usize = 4096;
@@ -59,19 +55,19 @@ const FONT_SET: [u8; FONT_SET_SIZE] = [
     0xF0, 0x80, 0xF0, 0x80, 0x80, // F
 ];
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Chip8 {
     memory: [u8; MEMORY_SIZE],
+    framebuffer: [bool; Display::WIDTH_USIZE * Display::HEIGHT_USIZE],
     registers: [u8; REGISTER_COUNT],
     index: u16,
     pc: u16,
-    sp: u8,
     stack: [u16; STACK_SIZE],
+    sp: u8,
     delay_timer: u8,
     sound_timer: u8,
-    framebuffer: [bool; Display::WIDTH_USIZE * Display::HEIGHT_USIZE],
-    keys: [bool; KeyCount::USIZE],
     quirks: Quirks,
+    keypad: [bool; KeyCount::USIZE],
     pressed_key: Option<usize>,
 }
 
@@ -79,36 +75,35 @@ impl Chip8 {
     #[must_use]
     pub fn new() -> Self {
         let mut memory = [0; MEMORY_SIZE];
-
         memory[..FONT_SET_SIZE].copy_from_slice(&FONT_SET[..]);
 
         Self {
             memory,
+            framebuffer: [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE],
             registers: [0; REGISTER_COUNT],
             index: 0,
             pc: StartAddr::U16,
-            sp: 0,
             stack: [0; STACK_SIZE],
+            sp: 0,
             delay_timer: 0,
             sound_timer: 0,
-            framebuffer: [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE],
-            keys: [false; KeyCount::USIZE],
             quirks: Quirks::default(),
+            keypad: [false; KeyCount::USIZE],
             pressed_key: None,
         }
     }
 
     pub fn reset(&mut self) {
         self.memory = [0; MEMORY_SIZE];
+        self.framebuffer = [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE];
         self.registers = [0; REGISTER_COUNT];
         self.index = 0;
         self.pc = StartAddr::U16;
-        self.sp = 0;
         self.stack = [0; STACK_SIZE];
+        self.sp = 0;
         self.delay_timer = 0;
         self.sound_timer = 0;
-        self.framebuffer = [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE];
-        self.keys = [false; KeyCount::USIZE];
+        self.keypad = [false; KeyCount::USIZE];
         self.pressed_key = None;
 
         self.memory[..FONT_SET_SIZE].copy_from_slice(&FONT_SET[..]);
@@ -153,7 +148,7 @@ impl Chip8 {
 
     pub const fn set_key(&mut self, idx: usize, pressed: bool) {
         if idx < KeyCount::USIZE {
-            self.keys[idx] = pressed;
+            self.keypad[idx] = pressed;
         }
     }
 
@@ -219,7 +214,7 @@ impl Chip8 {
             (0x2, _, _, _) => self.op_2nnn(nnn)?,
             (0x3, _, _, _) => self.op_3xkk(vx, kk),
             (0x4, _, _, _) => self.op_4xkk(vx, kk),
-            (0x5, _, _, _) => self.op_5xy0(vx, vy),
+            (0x5, _, _, 0x0) => self.op_5xy0(vx, vy),
             (0x6, _, _, _) => self.op_6xkk(vx, kk),
             (0x7, _, _, _) => self.op_7xkk(vx, kk),
             (0x8, _, _, 0x0) => self.op_8xy0(vx, vy),

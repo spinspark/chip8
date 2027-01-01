@@ -13,6 +13,8 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = {version = "1", features = ["fs"]}
 
+[lints]
+workspace = true
 
 [workspace]
 members = ["core"]
@@ -20,3 +22,21 @@ members = ["core"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+
+# High-value restriction lints
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+# Pedantic/nursery overrides
+cast_lossless = "allow"
+map_unwrap_or = "allow"
+option_if_let_else = "allow"

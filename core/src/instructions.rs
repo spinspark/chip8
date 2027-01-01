@@ -208,7 +208,7 @@ impl Chip8 {
     pub(crate) const fn op_ex9e(&mut self, vx: usize) {
         let key = (self.registers[vx] & 0x0F) as usize;
 
-        if self.keys[key] {
+        if self.keypad[key] {
             self.pc += 2;
         }
     }
@@ -217,7 +217,7 @@ impl Chip8 {
     pub(crate) const fn op_exa1(&mut self, vx: usize) {
         let key = (self.registers[vx] & 0x0F) as usize;
 
-        if !self.keys[key] {
+        if !self.keypad[key] {
             self.pc += 2;
         }
     }
@@ -233,7 +233,7 @@ impl Chip8 {
 
         if !self.quirks.release || self.pressed_key.is_none() {
             for i in 0..KeyCount::U8 {
-                if self.keys[i as usize] {
+                if self.keypad[i as usize] {
                     self.registers[vx] = i;
                     if !self.quirks.release {
                         done = true;
@@ -244,7 +244,7 @@ impl Chip8 {
             }
         }
 
-        if self.quirks.release && self.pressed_key.is_some_and(|val| !self.keys[val]) {
+        if self.quirks.release && self.pressed_key.is_some_and(|val| !self.keypad[val]) {
             self.pressed_key = None;
             done = true;
         }

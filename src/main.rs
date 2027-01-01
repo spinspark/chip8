@@ -1,7 +1,3 @@
-#![allow(clippy::cast_lossless)]
-#![allow(clippy::map_unwrap_or)]
-#![allow(clippy::option_if_let_else)]
-
 mod recents;
 mod ui;
 

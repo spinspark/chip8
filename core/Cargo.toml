@@ -5,3 +5,6 @@ edition.workspace = true
 
 [dependencies]
 rand = "0.10"
+
+[lints]
+workspace = true
