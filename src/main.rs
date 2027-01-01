@@ -1,20 +1,20 @@
+mod audio;
 mod recents;
 mod ui;
-mod audio;
 
+use crate::audio::Beeper;
 use crate::recents::RecentStore;
 use crate::ui::{error_banner, menu_bar};
 use chip8_core::{Chip8, Display, Quirks};
-use iced::keyboard;
 use iced::keyboard::Key;
 use iced::widget::image::{FilterMethod, Handle};
 use iced::widget::{column as col, container, image, stack};
 use iced::window;
 use iced::{Color, Element, Length, Size, Subscription, Task};
+use iced::{ContentFit, keyboard};
 use rfd::AsyncFileDialog;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use crate::audio::Beeper;
 
 const VIDEO_SCALE: f32 = 10.0;
 
@@ -40,6 +40,7 @@ fn main() -> iced::Result {
 enum KeyMessage {
     Pressed(Key),
     Released(Key),
+    Clear,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -307,6 +308,9 @@ impl App {
                     self.emulator.set_key(key_idx, false);
                 }
             }
+            KeyMessage::Clear => {
+                self.emulator.clear_keys();
+            }
         }
     }
 
@@ -378,6 +382,7 @@ impl App {
         let screen = image(self.screen.clone())
             .width(Length::Fill)
             .height(Length::Fill)
+            .content_fit(ContentFit::Contain)
             .filter_method(FilterMethod::Nearest);
 
         let mut display_layers = stack![screen];
@@ -392,7 +397,7 @@ impl App {
     }
 
     fn subscription(&self) -> Subscription<Message> {
-        let mut subscriptions = vec![keyboard::listen().filter_map(|event| match event {
+        let keys = keyboard::listen().filter_map(|event| match event {
             keyboard::Event::KeyPressed {
                 key,
                 modifiers: keyboard::Modifiers::NONE,
@@ -402,7 +407,14 @@ impl App {
                 Some(Message::Key(KeyMessage::Released(key)))
             }
             _ => None,
-        })];
+        });
+
+        let focus = window::events().filter_map(|(_id, event)| match event {
+            window::Event::Unfocused => Some(Message::Key(KeyMessage::Clear)),
+            _ => None,
+        });
+
+        let mut subscriptions = vec![keys, focus];
 
         if self.state.is_running() {
             let frame = cycles_per_second(TIMER_HZ).map(|_| Message::FrameTick);

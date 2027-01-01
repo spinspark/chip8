@@ -1,5 +1,5 @@
-use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 use rodio::source::SineWave;
+use rodio::{DeviceSinkBuilder, MixerDeviceSink, Player, Source};
 
 const BEEP_FREQUENCY_HZ: f32 = 440.0;
 const BEEP_VOLUME: f32 = 0.2;
@@ -18,7 +18,10 @@ impl Beeper {
         player.pause();
         player.append(SineWave::new(BEEP_FREQUENCY_HZ).amplify(BEEP_VOLUME));
 
-        Some(Self { _stream: stream, player })
+        Some(Self {
+            _stream: stream,
+            player,
+        })
     }
 
     pub fn set_active(&self, active: bool) {

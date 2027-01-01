@@ -150,6 +150,10 @@ impl Chip8 {
         self.keypad.set(idx, pressed);
     }
 
+    pub fn clear_keys(&mut self) {
+        self.keypad.clear();
+    }
+
     /// Runs a single cycle of the emulator by fetching, decoding, and executing an instruction.
     ///
     /// # Errors

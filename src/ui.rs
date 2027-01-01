@@ -2,7 +2,7 @@ use crate::recents::RecentStore;
 use crate::{EmulationState, Message, QuirksMessage};
 use chip8_core::Quirks;
 use iced::alignment::Vertical;
-use iced::widget::{button, checkbox, container, row, rule, text, Button, Checkbox, Radio, radio};
+use iced::widget::{Button, Checkbox, Radio, button, checkbox, container, radio, row, rule, text};
 use iced::{Border, Color, Element, Length};
 use iced_aw::menu::DrawPath;
 
@@ -80,7 +80,6 @@ fn emulation_menu(state: &EmulationState, clock_speed: u32) -> Item<'_> {
     )
 }
 
-
 fn quirks_menu(staged_quirks: Quirks, active_quirks: Quirks) -> Item<'static> {
     Item::with_menu(
         menu_header("Quirks"),
@@ -129,18 +128,12 @@ fn quirks_menu(staged_quirks: Quirks, active_quirks: Quirks) -> Item<'static> {
                     .on_toggle(|b| Message::Quirks(QuirksMessage::ToggleRelease(b))),
             ),
             Item::new(menu_divider()),
-            Item::new(
-                menu_item("Discard Changes").on_press_maybe(
-                    (staged_quirks != active_quirks)
-                        .then_some(Message::Quirks(QuirksMessage::Discard)),
-                ),
-            ),
-            Item::new(
-                menu_item("Apply Changes").on_press_maybe(
-                    (staged_quirks != active_quirks)
-                        .then_some(Message::Quirks(QuirksMessage::Apply)),
-                ),
-            ),
+            Item::new(menu_item("Discard Changes").on_press_maybe(
+                (staged_quirks != active_quirks).then_some(Message::Quirks(QuirksMessage::Discard)),
+            )),
+            Item::new(menu_item("Apply Changes").on_press_maybe(
+                (staged_quirks != active_quirks).then_some(Message::Quirks(QuirksMessage::Apply)),
+            )),
         ]),
     )
 }
@@ -160,8 +153,8 @@ fn recent_menu(recents: &RecentStore) -> Item<'_> {
                         .style(menu_button_style(true))
                         .on_press(Message::RemoveRecent(entry.path.clone())),
                 ]
-                    .spacing(4)
-                    .align_y(Vertical::Center);
+                .spacing(4)
+                .align_y(Vertical::Center);
 
                 Item::new(row_item)
             })
@@ -191,7 +184,6 @@ fn speed_menu(clock_speed: u32) -> Item<'static> {
         Menu::new(items).max_width(185.0).offset(4.0).spacing(4.0),
     )
 }
-
 
 pub fn error_banner(err: &str) -> Element<'_, Message> {
     let banner = container(
