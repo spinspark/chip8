@@ -1,5 +1,4 @@
 use crate::{Chip8, Display, ExecuteError, KeyCount, STACK_SIZE};
-use rand::RngExt;
 
 impl Chip8 {
     // 00E0: CLS
@@ -166,10 +165,22 @@ impl Chip8 {
     }
 
     // Cxkk: RND Vx, byte
-    pub(crate) fn op_cxkk(&mut self, vx: usize, byte: u8) {
-        let rand_byte: u8 = rand::rng().random();
+    pub(crate) const fn op_cxkk(&mut self, vx: usize, byte: u8) {
+        let rand_byte: u8 = self.next_random_byte();
 
         self.registers[vx] = rand_byte & byte;
+    }
+
+    /// Advances the PRNG state using SplitMix64 and returns a pseudo-random byte.
+    ///
+    /// - Steps the 64-bit state with an odd golden-ratio increment (works with any seed, including `0`).
+    /// - Scrambles the bits via XOR-shift-multiply mixing and extracts the top
+    const fn next_random_byte(&mut self) -> u8 {
+        self.rng_state = self.rng_state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.rng_state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((z ^ (z >> 31)) >> 56) as u8
     }
 
     // Dxyn: DRW Vx, Vy, nibble

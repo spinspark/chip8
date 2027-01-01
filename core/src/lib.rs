@@ -4,6 +4,7 @@ const MEMORY_SIZE: usize = 4096;
 const REGISTER_COUNT: usize = 16;
 const STACK_SIZE: usize = 16;
 const FONT_SET_SIZE: usize = 80;
+const DEFAULT_SEED: u64 = 0x1234_5678_9abc_def0;
 
 pub struct Display;
 
@@ -66,6 +67,7 @@ pub struct Chip8 {
     sp: u8,
     delay_timer: u8,
     sound_timer: u8,
+    rng_state: u64,
     quirks: Quirks,
     keypad: [bool; KeyCount::USIZE],
     pressed_key: Option<usize>,
@@ -74,6 +76,11 @@ pub struct Chip8 {
 impl Chip8 {
     #[must_use]
     pub fn new() -> Self {
+        Self::with_seed(DEFAULT_SEED)
+    }
+
+    #[must_use]
+    pub fn with_seed(seed: u64) -> Self {
         let mut memory = [0; MEMORY_SIZE];
         memory[..FONT_SET_SIZE].copy_from_slice(&FONT_SET[..]);
 
@@ -87,6 +94,7 @@ impl Chip8 {
             sp: 0,
             delay_timer: 0,
             sound_timer: 0,
+            rng_state: seed,
             quirks: Quirks::default(),
             keypad: [false; KeyCount::USIZE],
             pressed_key: None,
@@ -94,19 +102,18 @@ impl Chip8 {
     }
 
     pub fn reset(&mut self) {
-        self.memory = [0; MEMORY_SIZE];
-        self.framebuffer = [false; Display::WIDTH_USIZE * Display::HEIGHT_USIZE];
-        self.registers = [0; REGISTER_COUNT];
+        self.memory.fill(0);
+        self.memory[..FONT_SET_SIZE].copy_from_slice(&FONT_SET[..]);
+        self.framebuffer.fill(false);
+        self.registers.fill(0);
         self.index = 0;
         self.pc = StartAddr::U16;
-        self.stack = [0; STACK_SIZE];
+        self.stack.fill(0);
         self.sp = 0;
         self.delay_timer = 0;
         self.sound_timer = 0;
-        self.keypad = [false; KeyCount::USIZE];
+        self.keypad.fill(false);
         self.pressed_key = None;
-
-        self.memory[..FONT_SET_SIZE].copy_from_slice(&FONT_SET[..]);
     }
 
     /// Loads a program into the emulator's memory

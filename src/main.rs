@@ -138,7 +138,7 @@ impl Default for App {
 
 impl App {
     fn new() -> Self {
-        let emulator = Chip8::new();
+        let emulator = Chip8::with_seed(generate_seed());
         let screen = framebuffer_to_handle(emulator.framebuffer());
         Self {
             emulator,
@@ -462,4 +462,11 @@ fn get_key_idx(key: &Key) -> Option<usize> {
 
 fn cycles_per_second(hertz: u32) -> Subscription<Instant> {
     iced::time::every(Duration::from_secs(1) / hertz)
+}
+
+fn generate_seed() -> u64 {
+    use std::collections::hash_map::RandomState;
+    use std::hash::{BuildHasher, Hasher};
+
+    RandomState::new().build_hasher().finish()
 }
